@@ -1,7 +1,7 @@
 /oak:
   ros__parameters:
     camera:
-      i_pipeline_type: Depth
+      i_pipeline_type: RGBD
       i_nn_type: none
     pipeline_gen:
       i_enable_imu: false

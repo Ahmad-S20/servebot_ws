@@ -1,0 +1,19 @@
+/oak:
+  ros__parameters:
+    camera:
+      i_pipeline_type: Depth
+      i_nn_type: none
+    pipeline_gen:
+      i_enable_imu: false
+    rgb:
+      i_fps: 10.0
+    left:
+      i_publish_topic: true
+      i_resolution: '400P'
+      i_fps: 10.0
+    right:
+      i_resolution: '400P'
+      i_fps: 10.0
+    stereo:
+      i_fps: 10.0
+      i_align_depth: false

@@ -25,7 +25,7 @@ import serial
 from rclpy.node import Node
 from std_msgs.msg import Float32, Int32, Int32MultiArray, String
 
-ALLOWED_FIRST = set("FBRLSX+-H")     # motion commands + H (new straight line); no Z, E, O ...
+ALLOWED_FIRST = set("FBRLSX+-HV")     # motion commands + H (new straight line); no Z, E, O ...
 
 
 def parse_t_line(line):
@@ -45,7 +45,7 @@ def clean_command(text):
     text = text.strip()
     if not text or text[0].upper() not in ALLOWED_FIRST:
         return None
-    if len(text) > 12:
+    if len(text) > 16:
         return None
     return text.upper()
 

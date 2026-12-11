@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServeBot field guide</title>
+<meta name="claude:search" content="An interactive guide to a waiter robot project built on a Raspberry Pi with ROS 2. It explains the project folders, each file, the terminals to open, Foxglove, installed libraries, and the terms SLAM, localization, AMCL and Nav2, with clickable diagrams and a particle-localization demo. Looks like a technical field manual with a sticky section menu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* layout idea: one long field manual, sticky section menu, a diagram or widget in every section */
+:root{--bg:#f2f5f4;--panel:#fff;--ink:#15222b;--muted:#566873;--line:#d3dcdf;--accent:#0a67b3;--ok:#10795a;--later:#a85f0a;--warn:#b3261e;--code:#e8eff1;--band:#e9eff0;--sans:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1317;--panel:#151d23;--ink:#e5edf0;--muted:#94a6b0;--line:#2a3640;--accent:#62b3f2;--ok:#4cc79a;--later:#eba75a;--warn:#ff8f86;--code:#1b252c;--band:#121a20;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1317;--panel:#151d23;--ink:#e5edf0;--muted:#94a6b0;--line:#2a3640;--accent:#62b3f2;--ok:#4cc79a;--later:#eba75a;--warn:#ff8f86;--code:#1b252c;--band:#121a20;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+h1,h2,h3{text-wrap:balance;line-height:1.2;margin:0}p{margin:0 0 .8em;max-width:68ch}code,pre{font-family:var(--mono)}code{overflow-wrap:anywhere}
+button{font:inherit;color:inherit}a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{max-width:1100px;margin:0 auto;padding:28px 16px 12px}
+.top h1{font-size:clamp(28px,5vw,42px);font-weight:600;letter-spacing:-.01em}
+.top .sub{color:var(--muted);margin-top:8px;max-width:62ch}
+.how{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;font-size:14px}
+.how span{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 12px}
+.how b{font-family:var(--mono);font-weight:500}
+nav.menu{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.menu div{max-width:1100px;margin:0 auto;padding:0 16px;display:flex;gap:4px;overflow-x:auto}
+nav.menu a{white-space:nowrap;padding:12px 12px;text-decoration:none;color:var(--muted);font-size:14px;font-weight:500;border-bottom:2px solid transparent}
+nav.menu a:hover{color:var(--ink);border-bottom-color:var(--accent)}
+</style>
+<header class="top">
+  <h1>ServeBot field guide</h1>
+  <p class="sub">What every part of the project is, what we did, and why. Written for the state of the robot on December 10, 2026. Click the boxes, files and terms. Nothing here changes the robot.</p>
+  <div class="how">
+    <span><b>solid</b> = works today</span>
+    <span><b>dashed</b> = planned, not built yet</span>
+    <span>Words in <b>code font</b> are real names you can type or search for</span>
+  </div>
+</header>
+<nav class="menu" aria-label="Sections"><div>
+  <a href="#picture">1 Big picture</a><a href="#files">2 Files</a><a href="#terminals">3 Terminals</a><a href="#terms">4 Terms</a><a href="#foxglove">5 Foxglove</a><a href="#installed">6 Installed</a><a href="#roadmap">7 Where we are</a><a href="#code">8 Code</a><a href="#words">9 Words</a><a href="#history">10 What we did</a>
+</div></nav>
+
+<style>
+main{max-width:1100px;margin:0 auto;padding:0 16px 80px}
+section{padding-top:44px}
+section>h2{font-size:clamp(22px,3.4vw,30px);font-weight:600;display:flex;gap:12px;align-items:baseline}
+section>h2 small{font-family:var(--mono);font-size:14px;font-weight:500;color:var(--muted)}
+.lead{color:var(--muted);margin-top:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid currentColor}
+.pill.ok{color:var(--ok)}.pill.later{color:var(--later)}.pill.gen{color:var(--muted)}.pill.warn{color:var(--warn)}
+pre.cmd{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;overflow-x:auto;font-size:13px;line-height:1.5;white-space:pre}
+.copy{font-size:12px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:3px 10px;cursor:pointer}
+.copy:hover{border-color:var(--accent);color:var(--accent)}
+</style>
+<main>
+
+<!-- ============ 1. BIG PICTURE ============ -->
+<section id="picture">
+<h2><small>01</small>The big picture</h2>
+<p class="lead">The robot has a body (Arduino and motors), eyes (lidar, later the camera) and a brain (the Raspberry Pi running ROS 2). The brain is made of small programs called <b>nodes</b>. Nodes talk by sending messages on named channels called <b>topics</b>. Example: the lidar program sends distances on the topic <code>/scan</code>, and anyone can listen.</p>
+<style>
+.diagram{margin:18px 0 0;padding:10px;overflow-x:auto}
+.diagram svg{display:block;min-width:760px;width:100%;height:auto;color:var(--ink)}
+.band{fill:var(--band)}.bandl{font:600 10.5px var(--sans);fill:var(--muted);letter-spacing:.06em}
+.node rect{fill:var(--panel);stroke:var(--ok);stroke-width:1.6;transition:fill .15s}
+.node.later rect{stroke:var(--later);stroke-dasharray:6 4}
+.node{cursor:pointer}.node:hover rect{fill:var(--code)}
+.node.sel rect{stroke-width:3.2;fill:var(--code)}
+.node .t1{font:600 13px var(--sans);fill:var(--ink)}.node .t2{font:10.5px var(--mono);fill:var(--muted)}
+.edge{stroke:currentColor;stroke-width:1.5;fill:none;opacity:.75}.edge.d{stroke-dasharray:5 4}
+.elab{font:10px var(--mono);fill:var(--muted)}
+#nd{margin-top:14px;display:grid;gap:8px}
+#nd h3{font-size:19px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#nd dl{margin:0;display:grid;grid-template-columns:110px 1fr;gap:6px 14px;font-size:15px}
+#nd dt{color:var(--muted)}#nd dd{margin:0}
+@media (max-width:560px){#nd dl{grid-template-columns:1fr}}
+</style>
+<figure class="card diagram" style="margin-left:0;margin-right:0">
+<svg id="flow" viewBox="0 0 940 420" role="img" aria-label="Data flow of the robot: commands come in at the top, ROS programs on the Pi in the middle, hardware and your PC at the bottom">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="band" x="8" y="14" width="830" height="84" rx="10"/>
+<rect class="band" x="8" y="154" width="830" height="90" rx="10"/>
+<rect class="band" x="8" y="314" width="830" height="90" rx="10"/>
+<text class="bandl" x="850" y="52">COMMANDS</text><text class="bandl" x="850" y="66">AND BRAIN</text>
+<text class="bandl" x="850" y="195">ROS PROGRAMS</text><text class="bandl" x="850" y="209">ON THE PI</text>
+<text class="bandl" x="850" y="353">HARDWARE</text><text class="bandl" x="850" y="367">AND YOUR PC</text>
+
+<!-- edges -->
+<path class="edge" d="M98 88V168" marker-end="url(#ah)"/>
+<path class="edge" d="M318 88V128H98"/>
+<text class="elab" x="108" y="122">/servebot/cmd</text>
+<path class="edge d" d="M464 59H394" marker-end="url(#ah)"/><text class="elab" x="429" y="52" text-anchor="middle">/cmd_vel</text>
+<path class="edge d" d="M684 59H614" marker-end="url(#ah)"/><text class="elab" x="649" y="52" text-anchor="middle">goal</text>
+<path class="edge" d="M98 230V328" marker-start="url(#ah)" marker-end="url(#ah)"/><text class="elab" x="106" y="284">USB serial</text>
+<path class="edge" d="M172 199H242" marker-end="url(#ah)"/><text class="elab" x="207" y="192" text-anchor="middle">ticks, yaw</text>
+<path class="edge" d="M392 199H462" marker-end="url(#ah)"/><text class="elab" x="427" y="192" text-anchor="middle">/odom, TF</text>
+<path class="edge" d="M538 328V230" marker-end="url(#ah)"/><text class="elab" x="546" y="284">/scan</text>
+<path class="edge d" d="M538 168V90" marker-end="url(#ah)"/><text class="elab" x="546" y="132">map to odom TF</text>
+<path class="edge d" d="M612 199H682" marker-end="url(#ah)"/><text class="elab" x="647" y="192" text-anchor="middle">all topics</text>
+<path class="edge" d="M758 230V328" marker-end="url(#ah)"/><text class="elab" x="766" y="284">websocket :8765</text>
+
+<!-- nodes: x = 24, 244, 464, 684  w=148 h=58 -->
+<g class="node" data-id="keyboard" tabindex="0" role="button" aria-label="Keyboard"><rect x="24" y="30" width="148" height="58" rx="8"/><text class="t1" x="98" y="54" text-anchor="middle">Keyboard</text><text class="t2" x="98" y="72" text-anchor="middle">servebot_keyboard.py</text></g>
+<g class="node" data-id="cmdvel" tabindex="0" role="button" aria-label="cmd_vel to V"><rect x="244" y="30" width="148" height="58" rx="8"/><text class="t1" x="318" y="54" text-anchor="middle">cmd_vel to V</text><text class="t2" x="318" y="72" text-anchor="middle">servebot_cmdvel.py</text></g>
+<g class="node later" data-id="nav2" tabindex="0" role="button" aria-label="Nav2"><rect x="464" y="30" width="148" height="58" rx="8"/><text class="t1" x="538" y="54" text-anchor="middle">Nav2</text><text class="t2" x="538" y="72" text-anchor="middle">plans + drives (later)</text></g>
+<g class="node later" data-id="mission" tabindex="0" role="button" aria-label="Voice and mission"><rect x="684" y="30" width="148" height="58" rx="8"/><text class="t1" x="758" y="54" text-anchor="middle">Voice + mission</text><text class="t2" x="758" y="72" text-anchor="middle">"table 3" (later)</text></g>
+
+<g class="node" data-id="bridge" tabindex="0" role="button" aria-label="Bridge"><rect x="24" y="170" width="148" height="58" rx="8"/><text class="t1" x="98" y="194" text-anchor="middle">Bridge</text><text class="t2" x="98" y="212" text-anchor="middle">servebot_bridge.py</text></g>
+<g class="node" data-id="odom" tabindex="0" role="button" aria-label="Odometry"><rect x="244" y="170" width="148" height="58" rx="8"/><text class="t1" x="318" y="194" text-anchor="middle">Odometry</text><text class="t2" x="318" y="212" text-anchor="middle">servebot_odom.py</text></g>
+<g class="node" data-id="amcl" tabindex="0" role="button" aria-label="Map and AMCL"><rect x="464" y="170" width="148" height="58" rx="8"/><text class="t1" x="538" y="194" text-anchor="middle">Map + AMCL</text><text class="t2" x="538" y="212" text-anchor="middle">where am I on the map</text></g>
+<g class="node" data-id="fgb" tabindex="0" role="button" aria-label="Foxglove bridge"><rect x="684" y="170" width="148" height="58" rx="8"/><text class="t1" x="758" y="194" text-anchor="middle">Foxglove bridge</text><text class="t2" x="758" y="212" text-anchor="middle">shows data on PC</text></g>
+
+<g class="node" data-id="arduino" tabindex="0" role="button" aria-label="Arduino and motors"><rect x="24" y="330" width="148" height="58" rx="8"/><text class="t1" x="98" y="354" text-anchor="middle">Arduino + motors</text><text class="t2" x="98" y="372" text-anchor="middle">wheels, Halls, gyro</text></g>
+<g class="node later" data-id="oak" tabindex="0" role="button" aria-label="OAK-D camera"><rect x="244" y="330" width="148" height="58" rx="8"/><text class="t1" x="318" y="354" text-anchor="middle">OAK-D camera</text><text class="t2" x="318" y="372" text-anchor="middle">low obstacles, QR</text></g>
+<g class="node" data-id="lidar" tabindex="0" role="button" aria-label="Lidar"><rect x="464" y="330" width="148" height="58" rx="8"/><text class="t1" x="538" y="354" text-anchor="middle">RPLIDAR A1</text><text class="t2" x="538" y="372" text-anchor="middle">sllidar_ros2 driver</text></g>
+<g class="node" data-id="pc" tabindex="0" role="button" aria-label="Your PC"><rect x="684" y="330" width="148" height="58" rx="8"/><text class="t1" x="758" y="354" text-anchor="middle">Your PC</text><text class="t2" x="758" y="372" text-anchor="middle">Foxglove in browser</text></g>
+</svg>
+<figcaption style="color:var(--muted);font-size:14px;margin-top:6px">Arrows show who sends data to whom. Labels are topic names. Click any box.</figcaption>
+</figure>
+<div id="nd" class="card" aria-live="polite"></div>
+</section>
+
+<!-- ============ 2. FILES ============ -->
+<section id="files">
+<h2><small>02</small>Project files</h2>
+<p class="lead">The project folder is <code>~/servebot_ws</code> on the Pi and it is also the GitHub repo. Below is what is there today. Click a name to see what it is.</p>
+<style>
+.filegrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+@media (max-width:820px){.filegrid{grid-template-columns:1fr}}
+#tree{padding:8px;max-height:640px;overflow:auto}
+#tree button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:4px 8px;cursor:pointer;font-family:var(--mono);font-size:13.5px}
+#tree button:hover{background:var(--code)}#tree button.sel{background:var(--code);outline:1px solid var(--accent)}
+#tree .dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--muted)}
+.k-real .dot{background:var(--ok)}.k-tool .dot{background:var(--accent)}.k-test .dot{background:var(--later)}.k-cfg .dot{background:#8b5cc4}.k-skel .dot{background:transparent;border:2px dashed var(--muted)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:12px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+#fd h3{font-family:var(--mono);font-size:17px;word-break:break-all}
+#fd p{margin:.6em 0 0}#fd .row{margin-top:10px;font-size:14.5px}#fd .row b{color:var(--muted);font-weight:500;display:block;font-size:13px}
+.toggle{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:14px}
+.toggle button{background:var(--panel);border:0;padding:7px 14px;cursor:pointer;font-size:14px}
+.toggle button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.qa{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:18px}
+.qa h3{font-size:16px;margin-bottom:6px}.qa p{font-size:15px;margin:0}
+pre.tidy{font-size:13px;line-height:1.55;margin:0;overflow-x:auto}
+</style>
+<div class="toggle" role="group" aria-label="Which version of the project">
+  <button id="v-today" aria-pressed="true">Today</button><button id="v-prop" aria-pressed="false">Proposed tidy version</button>
+</div>
+<div id="view-today">
+  <div class="filegrid">
+    <div class="card" id="tree" aria-label="File tree"></div>
+    <div class="card" id="fd" aria-live="polite"></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>real code we use</span><span><i style="background:var(--accent)"></i>helper tool</span><span><i style="background:var(--later)"></i>test or experiment</span><span><i style="background:#8b5cc4"></i>settings file</span><span><i style="background:transparent;border:2px dashed var(--muted)"></i>ROS package folder, little or no code yet</span><span><i style="background:var(--muted)"></i>folder or generated</span></div>
+</div>
+<div id="view-prop" hidden>
+  <div class="card" style="margin-top:16px">
+<pre class="tidy">servebot_ws/
+├─ src/                      ROS packages = the FINAL code
+│  ├─ servebot_base/         bridge, odometry, cmd_vel to V   (moved here when stable)
+│  ├─ servebot_bringup/      launch/ : update mapping.launch.py, add ONE that starts terminals 1 to 6
+│  ├─ servebot_vision/       camera + QR nodes   (when stable)
+│  ├─ servebot_voice/        microphone + speech + command   (when stable)
+│  ├─ servebot_mission/      "go to table N" logic
+│  ├─ servebot_tray/  servebot_description/  servebot_interfaces/
+│  └─ sllidar_ros2/          lidar driver (not ours)
+├─ config/                   servebot_nav2.yaml  servebot_slam.yaml  oak.yaml
+├─ maps/                     room1.pgm  room1.yaml
+├─ testing/                  experiments and tests, never needed to run the robot
+│  ├─ movement/              test_forward, turn
+│  ├─ voice/                 stt_test, live_stt, live_demo, intent_test
+│  └─ vision/                qr_reader, readout
+├─ tools/                    helpers we use by hand: keyboard drive, make_qr
+├─ firmware/                 Arduino sketches (the current v15 + ROS file goes here)
+└─ docs/                     SETUP.md and this guide</pre>
+  </div>
+  <div class="qa">
+    <div class="card"><h3>Why so many loose files today?</h3><p>They started as quick experiments. A loose script runs with <code>python3 file.py</code> at once. A package in <code>src/</code> needs a rebuild (<code>colcon build</code>) after every small change. While we were still changing the code every few minutes, loose files were faster. That was my choice, and a <code>testing/</code> folder from day one would have been cleaner.</p></div>
+    <div class="card"><h3>Yes, a testing folder is better</h3><p>You are right. Experiments go in <code>testing/</code>, helpers in <code>tools/</code>, settings in <code>config/</code>, and only stable code in <code>src/</code>.</p></div>
+    <div class="card"><h3>When are we ready to move?</h3><p>The three movement programs (bridge, odometry, cmd_vel) are already stable. The best moment is right after Nav2 drives the robot to a goal. Then one tidy-up session: move the three programs into <code>servebot_base</code>, write one launch file in <code>servebot_bringup</code>, and move the tests.</p></div>
+    <div class="card"><h3>Safe first step (only after we agree)</h3><p>Move only test files. No command you type every day changes.</p>
+<pre class="cmd" id="tidycmd">cd ~/servebot_ws
+mkdir -p testing/movement testing/voice testing/vision
+git mv servebot_test_forward.py servebot_turn.py testing/movement/
+git mv stt_test.py live_stt.py live_demo.py intent_test.py testing/voice/
+git mv readout.py testing/vision/
+git commit -m "move test scripts into testing/"</pre>
+<button class="copy" data-copy-id="tidycmd">Copy</button> <span style="color:var(--muted);font-size:13px">Not run yet. This is a proposal.</span></div>
+  </div>
+</div>
+</section>
+
+<!-- ============ 3. TERMINALS ============ -->
+<section id="terminals">
+<h2><small>03</small>The terminals</h2>
+<p class="lead">Each terminal runs one program that stays alive. That is why we need many. One program does one job, and ROS connects them. Later, one launch file will start terminals 1 to 6 together.</p>
+<style>
+.tgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));margin-top:16px}
+.tcard{display:flex;flex-direction:column;gap:6px}
+.tcard pre.cmd{white-space:pre-wrap;overflow-wrap:anywhere}
+.tcard h3{font-size:16px;display:flex;gap:10px;align-items:center}
+.tnum{font:500 13px var(--mono);background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 8px}
+.tcard p{margin:0;font-size:15px}.tcard pre.cmd{margin:2px 0 0}
+.rules{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:16px}
+.rules h3{font-size:16px;margin-bottom:6px}.rules p{font-size:15px;margin:0}
+</style>
+<div class="tgrid" id="tgrid"></div>
+<div class="rules">
+  <div class="card"><h3>What does <code>source install/setup.bash</code> do?</h3><p>It tells this terminal where our ROS programs and settings are. Without it, a command like <code>ros2 launch</code> says "package not found". Every new terminal needs it. We added the ROS part to <code>~/.bashrc</code>, so ROS itself is always known.</p></div>
+  <div class="card"><h3>Ctrl+C rules</h3><p>Never press Ctrl+C in terminals 1 to 6 while the robot is working. It kills that program and the others stop making sense. Terminal 8 (keyboard): press <code>q</code> to quit, it stops the robot first.</p></div>
+  <div class="card"><h3>Before you switch the Pi off</h3><p>Stop the robot, then run <code>sudo shutdown now</code>. Cutting power can damage the SD card.</p></div>
+</div>
+</section>
+
+<!-- ============ 4. TERMS ============ -->
+<section id="terms">
+<h2><small>04</small>The words, in order</h2>
+<p class="lead">These words are used a lot, so here they are in the order a robot needs them: first count movement, then draw a map, then find yourself on the map, then drive to a goal.</p>
+<style>
+.pipe{display:flex;gap:0;flex-wrap:wrap;margin:18px 0 6px}
+.pipe a{flex:1 1 150px;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--line);padding:10px 14px 10px 22px;position:relative;margin-right:-1px}
+.pipe a b{display:block;font-size:15px}.pipe a span{font-size:12.5px;font-weight:600}
+.pipe a.ok span{color:var(--ok)}.pipe a.next span{color:var(--later)}
+.pipe a:first-child{border-radius:10px 0 0 10px;padding-left:14px}.pipe a:last-child{border-radius:0 10px 10px 0}
+.pipe a:hover{border-color:var(--accent);z-index:1}
+.terms{display:grid;gap:14px;margin-top:16px}
+.term{display:grid;grid-template-columns:44px 1fr;gap:6px 14px}
+.term .n{font:500 22px var(--mono);color:var(--muted)}.term>div{min-width:0}
+.term h3{font-size:19px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.term p{margin:.4em 0 0;font-size:15.5px}.term .did{margin-top:8px;font-size:14.5px;border-left:3px solid var(--ok);padding-left:10px}
+.term .did.next{border-left-color:var(--later)}.term .q{font-style:italic;color:var(--muted)}
+.when{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+.when th,.when td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.when th{font-size:13px;color:var(--muted);font-weight:500}
+</style>
+<div class="pipe">
+  <a href="#t-odom" class="ok"><b>Odometry</b><span>done</span></a>
+  <a href="#t-slam" class="ok"><b>SLAM (draw map)</b><span>done</span></a>
+  <a href="#t-loc" class="ok"><b>Localization (AMCL)</b><span>done</span></a>
+  <a href="#t-nav" class="next"><b>Navigation (Nav2)</b><span>next</span></a>
+</div>
+<div class="terms">
+  <article class="card term" id="t-odom"><div class="n">1</div><div>
+    <h3>Odometry <span class="pill ok">done</span></h3>
+    <p class="q">"How far have I moved since I started?"</p>
+    <p>The robot counts wheel ticks (Hall sensors) and reads the gyro for the turn angle. Distance plus angle gives a position <code>x, y</code> and a heading. It is quick and smooth, but small errors add up (drift), and it always starts at 0,0 when you restart.</p>
+    <p class="did"><b>What we did:</b> <code>servebot_odom.py</code>. We measured 162 ticks = 1 m and 53 cm between the wheels. Checked on the floor: about 1.5% error in distance and 1% in turning.</p></div></article>
+
+  <article class="card term" id="t-tf"><div class="n">2</div><div>
+    <h3>TF (frames) <span class="pill ok">done</span></h3>
+    <p class="q">"Where is thing A, as seen from thing B?"</p>
+    <p>A frame is a coordinate system. TF links them like a family tree: <code>map → odom → base_link → laser</code>. <code>map</code> is the room, <code>odom</code> is where the robot started today, <code>base_link</code> is the robot's centre between the wheels, <code>laser</code> is the lidar.</p>
+    <p class="did"><b>What we did:</b> odometry makes <code>odom → base_link</code>. Terminal 4 makes <code>base_link → laser</code> (11 cm behind the axle, 1.065 m up). AMCL makes <code>map → odom</code>.</p></div></article>
+
+  <article class="card term" id="t-slam"><div class="n">3</div><div>
+    <h3>SLAM <span class="pill ok">done</span></h3>
+    <p class="q">"Draw the map and find myself at the same time."</p>
+    <p>Simultaneous Localization And Mapping. You drive in a new room. The lidar sees walls, and the program adds them to a map, using the lidar to fix the odometry drift. When you come back to the start, it closes the loop and straightens the map. You do this <b>once per place</b>, not every day.</p>
+    <p class="did"><b>What we did:</b> <code>slam_toolbox</code> (settings in <code>servebot_slam.yaml</code>). We drove a full loop with the keyboard. Saved as <code>maps/room1</code>: 226 × 214 cells, 5 cm each, about 11.3 × 10.7 m.</p></div></article>
+
+  <article class="card term" id="t-loc"><div class="n">4</div><div>
+    <h3>Localization <span class="pill ok">done</span></h3>
+    <p class="q">"Where am I on a map I already have?"</p>
+    <p>The map is fixed. The only question is the robot's position and direction on it. You do this <b>every time</b> the robot starts. It publishes the link <code>map → odom</code>, which cancels the odometry drift.</p>
+    <p class="did"><b>What we did:</b> Terminal 6 loads <code>room1</code> and starts AMCL. We tested it from a random place in the room: it found itself after a small turn and the lidar dots stayed on the walls.</p></div></article>
+
+  <article class="card term" id="t-amcl"><div class="n">5</div><div>
+    <h3>AMCL <span class="pill ok">done</span></h3>
+    <p class="q">"Lots of guesses, keep the ones that match what I see."</p>
+    <p>Adaptive Monte Carlo Localization is the method that does localization. It keeps hundreds of guesses ("particles"). Each guess is a possible position. When the robot moves, all guesses move too. Then each guess asks: "if I were here, would the lidar see what the real lidar sees?" Bad guesses die, good ones are copied. After a few metres only one cluster is left.</p>
+    <p>Try it yourself: this toy has the same idea.</p>
+<style>
+#simwrap{margin-top:10px}#sim{width:100%;max-width:640px;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.simbtns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.simbtns button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;font-size:14px}
+.simbtns button:hover{border-color:var(--accent)}.simbtns button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+#simmsg{font-size:15px;min-height:2.6em}.simkey{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+</style>
+    <div id="simwrap">
+      <canvas id="sim" width="640" height="384" role="img" aria-label="Toy room with a blue robot and orange particles that gather around the robot as it drives"></canvas>
+      <div class="simbtns">
+        <button id="b-spread">1 · Spread guesses everywhere</button>
+        <button id="b-auto" aria-pressed="false">2 · Auto drive</button>
+        <button id="b-fwd">Forward</button><button id="b-left">Turn left</button><button id="b-right">Turn right</button>
+        <button id="b-move">Move robot somewhere else</button>
+      </div>
+      <div id="simmsg" aria-live="polite"></div>
+      <div class="simkey"><span style="color:#2f7fd6">▲ real robot (blue, thin lines = its lidar)</span><span style="color:#e07b1a">● guesses</span><span style="color:var(--ok)">◯ best guess (green ring)</span></div>
+    </div>
+    <p class="did"><b>What we did:</b> Nav2's <code>nav2_amcl</code> with our <code>servebot_nav2.yaml</code> (frame names set to <code>base_link</code>). The first start is the "spread guesses everywhere" button above. In ROS it is the command <code>/reinitialize_global_localization</code> (Terminal 7). Clicking a start pose in Foxglove is the shortcut.</p></div></article>
+
+  <article class="card term" id="t-nav"><div class="n">6</div><div>
+    <h3>Navigation, Nav2 <span class="pill later">next</span></h3>
+    <p class="q">"Take me to table 3 and don't hit anything."</p>
+    <p>Nav2 is a set of programs that work as a team. You give it a goal on the map. It plans a path, follows it, avoids new obstacles, and sends speed commands on <code>/cmd_vel</code>. It needs a working map, localization and odometry, so it comes last.</p>
+<style>
+.nav2 svg{width:100%;height:auto;min-width:640px;color:var(--ink)}.nav2{overflow-x:auto;margin-top:10px}
+.nb rect{fill:var(--panel);stroke:var(--later);stroke-width:1.4}.nb text{font:12.5px var(--sans);fill:var(--ink)}.nb .s{font:10.5px var(--mono);fill:var(--muted)}
+</style>
+    <div class="nav2"><svg viewBox="0 0 760 250" role="img" aria-label="Nav2 parts: goal goes to the navigator, the planner draws a path on the costmap, the controller follows it and sends cmd_vel to our converter">
+      <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g class="nb"><rect x="8" y="20" width="110" height="50" rx="8"/><text x="63" y="42" text-anchor="middle">Goal</text><text class="s" x="63" y="58" text-anchor="middle">"table 3"</text></g>
+      <g class="nb"><rect x="158" y="20" width="130" height="50" rx="8"/><text x="223" y="42" text-anchor="middle">Navigator</text><text class="s" x="223" y="58" text-anchor="middle">the manager</text></g>
+      <g class="nb"><rect x="328" y="20" width="130" height="50" rx="8"/><text x="393" y="42" text-anchor="middle">Planner</text><text class="s" x="393" y="58" text-anchor="middle">whole path</text></g>
+      <g class="nb"><rect x="498" y="20" width="130" height="50" rx="8"/><text x="563" y="42" text-anchor="middle">Controller</text><text class="s" x="563" y="58" text-anchor="middle">follows path</text></g>
+      <g class="nb"><rect x="658" y="20" width="94" height="50" rx="8"/><text x="705" y="42" text-anchor="middle">Wheels</text><text class="s" x="705" y="58" text-anchor="middle">via V l r</text></g>
+      <path d="M118 45H156" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/><path d="M288 45H326" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/><path d="M458 45H496" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/><path d="M628 45H656" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/>
+      <text class="s" x="563" y="12" text-anchor="middle" style="font:10.5px var(--mono);fill:var(--muted)">/cmd_vel</text>
+      <g class="nb"><rect x="328" y="130" width="300" height="54" rx="8"/><text x="478" y="152" text-anchor="middle">Costmaps</text><text class="s" x="478" y="168" text-anchor="middle">map + lidar now, camera later</text></g>
+      <path d="M393 130V72" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)" stroke-dasharray="5 4"/><path d="M563 130V72" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)" stroke-dasharray="5 4"/>
+      <g class="nb"><rect x="158" y="130" width="130" height="54" rx="8"/><text x="223" y="152" text-anchor="middle">Behaviors</text><text class="s" x="223" y="168" text-anchor="middle">spin, back up, wait</text></g>
+      <path d="M223 130V72" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)" stroke-dasharray="5 4"/>
+      <g class="nb"><rect x="8" y="204" width="744" height="34" rx="8"/><text x="380" y="226" text-anchor="middle">Lifecycle manager starts all of them in the right order. AMCL tells them where the robot is.</text></g>
+    </svg></div>
+    <p class="did next"><b>Where we are:</b> all Nav2 packages are installed. We copied Nav2's default settings to <code>servebot_nav2.yaml</code> and only used the AMCL part so far. Planner, controller and costmap settings come next. We will decide them together with your friend.</p></div></article>
+</div>
+
+<div class="card" style="margin-top:18px">
+  <h3 style="font-size:17px">Which one do I use, and when?</h3>
+  <table class="when"><thead><tr><th>Situation</th><th>Use</th><th>How often</th></tr></thead><tbody>
+    <tr><td>New room, no map</td><td>SLAM (<code>slam_toolbox</code>)</td><td>Once per room. Again if furniture changes a lot.</td></tr>
+    <tr><td>Robot just switched on</td><td>Localization (AMCL)</td><td>Every start</td></tr>
+    <tr><td>Go to a table</td><td>Navigation (Nav2)</td><td>Every trip</td></tr>
+  </tbody></table>
+</div>
+</section>
+
+<!-- ============ 5. FOXGLOVE ============ -->
+<section id="foxglove">
+<h2><small>05</small>Foxglove</h2>
+<p class="lead">Foxglove is a free viewer for robot data. It shows the map, the lidar dots, the robot position and any topic, as graphs or 3D. It only <b>shows</b> things. It does not drive the robot.</p>
+<style>
+.fgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:16px}
+.fgrid h3{font-size:16px;margin-bottom:6px}.fgrid p,.fgrid li{font-size:15px;margin:0}.fgrid ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.fg svg{width:100%;height:auto;color:var(--ink);min-width:560px}.fg{overflow-x:auto;margin-top:14px}
+</style>
+<div class="card fg"><svg viewBox="0 0 700 110" role="img" aria-label="The Pi runs foxglove_bridge, which sends data over Wi-Fi to the Foxglove page in your PC browser">
+  <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+  <rect x="10" y="22" width="210" height="66" rx="8" fill="var(--panel)" stroke="var(--ok)" stroke-width="1.6"/>
+  <text x="115" y="50" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-weight="600" font-size="14" fill="currentColor">Raspberry Pi</text>
+  <text x="115" y="70" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">foxglove_bridge (T5)</text>
+  <rect x="480" y="22" width="210" height="66" rx="8" fill="var(--panel)" stroke="var(--ok)" stroke-width="1.6"/>
+  <text x="585" y="50" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-weight="600" font-size="14" fill="currentColor">Your PC browser</text>
+  <text x="585" y="70" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">app.foxglove.dev</text>
+  <path d="M222 55H478" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah3)"/>
+  <text x="350" y="46" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">Wi-Fi, ws://192.168.1.129:8765</text>
+  <text x="350" y="76" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">(the Pi's address can change)</text>
+</svg></div>
+<div class="fgrid">
+  <div class="card"><h3>Why we use it</h3><ul><li>The Pi has no screen, so we need to see it from the PC.</li><li>It works in a browser. No install on the Pi besides the bridge.</li><li>One window shows map, scan, robot arrows and raw messages.</li><li>RViz is the older ROS viewer. It is installed too, but we do not use it.</li></ul></div>
+  <div class="card"><h3>How to connect</h3><ul><li>On the Pi: Terminal 5.</li><li>In the browser: Open connection, then <b>Foxglove WebSocket</b>, then <code>ws://192.168.1.129:8765</code>.</li><li>If the address changed, run <code>hostname -I</code> on the Pi.</li><li>Keep the same layout. Foxglove remembers panels.</li></ul></div>
+  <div class="card"><h3>How to read the 3D panel</h3><ul><li><b>Red arrow</b> = forward (x). <b>Green arrow</b> = left (y).</li><li><b>Red dots</b> = lidar hits (<code>/scan</code>).</li><li>Map: <b>black</b> wall, <b>white</b> free, <b>grey</b> unknown.</li><li><b>Display frame</b>: <code>map</code> keeps the room still. <code>odom</code> or <code>base_link</code> follow the robot.</li></ul></div>
+  <div class="card"><h3>Messages you can ignore or fix</h3><ul><li><b>"Frame map not found"</b>: AMCL has no start yet. Run Terminal 7 or click a pose.</li><li><b>"107 Infinity invalid values"</b> on <code>/scan</code>: harmless. The lidar saw nothing there.</li><li><b>About 2 s delay</b>: Wi-Fi only. The robot itself is not late.</li></ul></div>
+</div>
+</section>
+
+<!-- ============ 6. INSTALLED ============ -->
+<section id="installed">
+<h2><small>06</small>What we installed</h2>
+<p class="lead">This comes from the real lists on your Pi (<code>apt</code> and <code>pip</code>). Type in the box to filter.</p>
+<style>
+.search{width:100%;max-width:420px;margin-top:12px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+#inst{display:grid;gap:14px;margin-top:14px}
+.ig h3{font-size:17px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ig h3 span{font-size:13px;font-weight:400;color:var(--muted)}
+.ig p.why{margin:.3em 0 .6em;font-size:15px}
+.ig ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ig li{font:12.5px var(--mono);background:var(--code);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+.ig li em{font-style:normal;color:var(--muted);font-family:var(--sans);font-size:12px;margin-left:6px}
+.ig.hide{display:none}.ig li.hide{display:none}
+</style>
+<input class="search" id="q" type="search" placeholder="Search: nav2, camera, serial, whisper ..." aria-label="Filter installed items">
+<div id="inst"></div>
+</section>
+
+<!-- ============ 7. ROADMAP ============ -->
+<section id="roadmap">
+<h2><small>07</small>Where we are</h2>
+<style>
+.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));margin-top:16px}
+.cols h3{font-size:17px;margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.cols ul{margin:0;padding:0;list-style:none;display:grid;gap:7px;font-size:15px}
+.cols li{padding-left:22px;position:relative}.cols li::before{content:"";position:absolute;left:2px;top:.45em;width:11px;height:11px;border-radius:50%;border:2px solid var(--muted)}
+.cols .done li::before{background:var(--ok);border-color:var(--ok)}.cols .next li::before{border-color:var(--later)}.cols .chk li::before{border-style:dashed}
+</style>
+<div class="cols">
+  <div class="card done"><h3>Done <span class="pill ok">works</span></h3><ul>
+    <li>Measurements: 162 ticks = 1 m, wheels 53 cm apart, lidar position</li>
+    <li>Arduino firmware with ROS commands, safe stop after 0.5 s</li>
+    <li>Bridge, keyboard driving, odometry</li>
+    <li>Foxglove view and lidar</li>
+    <li>SLAM map of the room saved (<code>room1</code>)</li>
+    <li><code>V left right</code> wheel-speed command</li>
+    <li><code>/cmd_vel</code> to V converter</li>
+    <li>Localization (AMCL), also from a random place</li>
+    <li>Everything pushed to GitHub</li>
+  </ul></div>
+  <div class="card next"><h3>Next <span class="pill later">plan</span></h3><ul>
+    <li><b>4 Nav2:</b> click a goal in Foxglove and watch it drive (tomorrow, you, your friend and me)</li>
+    <li><b>5 Table positions:</b> drive to each table once and save it as <code>table_1</code>, <code>table_2</code> ...</li>
+    <li><b>6 Camera:</b> low obstacles (chair legs, bags) that the 106 cm lidar cannot see</li>
+    <li><b>7 Connect:</b> voice and mission send "go to table N"; QR confirms the table</li>
+    <li><b>8 Safety and tidy-up:</b> emergency switch, ultrasonic sensor, one launch file, <code>testing/</code> folder</li>
+  </ul></div>
+  <div class="card"><h3>Later list <span class="pill gen">saved</span></h3><ul>
+    <li>Start pose automatic: robot starts from one home spot, pose stored in the config</li>
+    <li>Tune AMCL if the dots slide off the walls somewhere</li>
+    <li>Saturday: lidar goes about 2 to 2.5 cm lower. Change <code>--z</code> in Terminal 4 from 1.065 to about 1.04</li>
+    <li>Right wheel Hall sensor is noisy: friend checks the wires</li>
+    <li>Backward start values drift: test again on a cold start</li>
+    <li>Hardware emergency switch</li>
+  </ul></div>
+  <div class="card chk"><h3>Still to check <span class="pill warn">verify</span></h3><ul>
+    <li>What <code>camera.launch.py</code> contains</li>
+      </ul>
+  <p style="margin:10px 0 0;font-size:14px;color:var(--muted)">Checked on December 10: faster-whisper, OpenCV and qrcode are all in <code>~/voice_env</code>; the voice, vision, tray, mission, description and interfaces packages are empty folders, both firmware folders are empty, <code>base_node.py</code> is a fake base, and <code>mapping.launch.py</code> is an old launch file that still uses <code>slam.yaml</code>.</p></div>
+</div>
+</section>
+
+
+<!-- ============ 8. CODE ============ -->
+<section id="code">
+<h2><small>08</small>The code we wrote, file by file</h2>
+<p class="lead">For each file: the main idea, why it exists, how it works step by step, what it listens to and sends, the numbers inside it, and the problems we hit. Pick a file on the left.</p>
+<style>
+.codegrid{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+@media (max-width:860px){.codegrid{grid-template-columns:minmax(0,1fr)}}
+#codedetail{min-width:0;overflow-wrap:anywhere}#codedetail table.cmdt{display:block;overflow-x:auto}
+#codelist{padding:8px;position:sticky;top:60px;max-height:calc(100vh - 80px);overflow:auto}
+@media (max-width:860px){#codelist{position:static;max-height:none}}
+#codelist h4{margin:10px 8px 4px;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+#codelist h4:first-child{margin-top:4px}
+#codelist button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:5px 8px;cursor:pointer;font-family:var(--mono);font-size:13px}
+#codelist button:hover{background:var(--code)}#codelist button.sel{background:var(--code);outline:1px solid var(--accent)}
+#codedetail h3{font-family:var(--mono);font-size:19px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;word-break:break-all}
+#codedetail .idea{margin:12px 0;padding:12px 14px;border-left:4px solid var(--accent);background:var(--code);border-radius:0 8px 8px 0;font-size:17px;line-height:1.5}
+#codedetail h4{margin:20px 0 6px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+#codedetail ol,#codedetail ul{margin:0;padding-left:22px;display:grid;gap:6px;font-size:15.5px}
+#codedetail p{font-size:15.5px}
+.io{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.io div{border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14.5px}
+.io b{display:block;font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.05em;text-transform:uppercase;margin-bottom:3px}
+.io code{display:block;font-size:13px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.nums div{background:var(--code);border-radius:8px;padding:7px 11px;font-size:14px}.nums b{display:block;font-family:var(--mono);font-weight:500;font-size:15px}
+.prob{display:grid;gap:8px}
+.prob div{border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14.5px;display:grid;gap:3px}
+.prob span{color:var(--muted)}.prob em{font-style:normal;color:var(--ok);font-weight:500}
+table.cmdt{border-collapse:collapse;width:100%;font-size:14.5px}table.cmdt td{padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}table.cmdt td:first-child{font-family:var(--mono);white-space:nowrap;color:var(--accent)}
+</style>
+<div class="codegrid">
+  <div class="card" id="codelist" aria-label="Code files"></div>
+  <div class="card" id="codedetail" aria-live="polite"></div>
+</div>
+</section>
+
+<!-- ============ 9. WORDS ============ -->
+<section id="words">
+<h2><small>09</small>Words you saw</h2>
+<p class="lead">Every command, tool and idea that showed up in our terminals and files, in simple English. Type in the box to find one.</p>
+<style>
+.wsearch{width:100%;max-width:420px;margin-top:12px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+#wordgrid{display:grid;gap:18px;margin-top:16px}
+.wg h3{font-size:17px;margin-bottom:8px}
+.wg .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.w{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.w b{font-family:var(--mono);font-size:14px;font-weight:500;color:var(--accent);word-break:break-word}
+.w p{margin:4px 0 0;font-size:14.5px}.w code{font-size:12.5px;background:var(--code);padding:1px 5px;border-radius:4px}
+.w.hide,.wg.hide{display:none}
+</style>
+
+<style>
+.xgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));margin-top:16px}
+.xgrid h3{font-size:18px;margin-bottom:8px}.xgrid p,.xgrid li{font-size:15px}.xgrid ul{margin:6px 0 0;padding-left:20px;display:grid;gap:5px}
+.xgrid pre.cmd{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}.xgrid .x{min-width:0}
+</style>
+<div class="xgrid">
+<div class="card x" id="x-yaml">
+  <h3>YAML files in 2 minutes</h3>
+  <p>A YAML file (<code>.yaml</code>) is a plain text file of settings. A program reads it when it starts, so you can change how it behaves without changing its code. Ours control the map drawing (SLAM), localization and Nav2, and the camera driver.</p>
+  <p>This is a shortened piece of <code>servebot_slam.yaml</code>:</p>
+<pre class="cmd">slam_toolbox:
+  ros__parameters:
+    # which solver and mode to use
+    solver_plugin: solver_plugins::CeresSolver
+    mode: mapping
+    base_frame: base_link
+    minimum_travel_distance: 0.2
+    minimum_travel_heading: 0.2
+    max_laser_range: 12.0
+    map_update_interval: 2.0</pre>
+  <ul>
+    <li><b>name: value</b>, one setting per line. A space after the colon.</li>
+    <li><b>Indentation is the structure.</b> Two spaces further in means "belongs to the line above". Always spaces, never the Tab key. A wrong indent breaks the file.</li>
+    <li><code>slam_toolbox:</code> is the name of the program the settings are for. <code>ros__parameters:</code> says "these are ROS settings". Our nav2 file has several programs (<code>amcl:</code>, <code>controller_server:</code> ...) in one file.</li>
+    <li><code>#</code> starts a comment. The program ignores the rest of that line.</li>
+    <li>Values can be numbers (<code>0.2</code>), words (<code>mapping</code>), true or false, text in quotes (<code>"base_link"</code>), or lists (<code>[1.0, 2.0]</code>).</li>
+    <li><b>How a program gets its file:</b> in the launch command: <code>slam_params_file:=...servebot_slam.yaml</code> or <code>params_file:=...servebot_nav2.yaml</code>.</li>
+    <li><b>Changing a setting:</b> edit the file (nano or VS Code), save, then stop and start that program again. No <code>colcon build</code> needed for a loose file.</li>
+    <li><b>Our four:</b> <code>servebot_slam.yaml</code> (draw the map), <code>slam.yaml</code> (older copy, still used by <code>mapping.launch.py</code>), <code>servebot_nav2.yaml</code> (Nav2 and AMCL), <code>oak.yaml</code> (camera driver, not checked yet).</li>
+  </ul>
+</div>
+<div class="card x" id="x-venv">
+  <h3>Python environments (venv)</h3>
+  <p><b>The problem:</b> every Python program uses libraries (numpy, serial, whisper ...). Different projects want different versions, and they can break each other. On Ubuntu 24.04 the system Python is also protected: <code>pip install</code> into it is refused on purpose, because ROS depends on it.</p>
+  <p><b>The solution:</b> a virtual environment is a folder with its own private copy of Python and its own libraries. Ours is <code>~/voice_env</code>. It holds faster-whisper, OpenCV and qrcode for the voice and camera scripts. The robot programs use the normal system Python and ROS.</p>
+<pre class="cmd">source ~/voice_env/bin/activate    # switch it ON. The prompt starts with (voice_env)
+python3 live_demo.py               # now python3 means the voice_env one
+deactivate                         # switch it OFF, back to the normal Python
+
+which python3                      # shows which Python you are using now</pre>
+  <ul>
+    <li><b>Voice and camera test scripts:</b> switch it on first.</li>
+    <li><b>Robot programs</b> (bridge, odometry, keyboard, Nav2, Foxglove): do NOT use it. They need ROS and pyserial from the normal Python. Inside <code>voice_env</code> they would say <code>No module named 'rclpy'</code> or <code>'serial'</code>.</li>
+    <li><b>Installing into it:</b> switch it on, then <code>pip install some-library</code>. It goes only into that folder.</li>
+    <li><b>It only affects the terminal where you switched it on.</b> Other terminals stay normal. Closing the terminal switches it off.</li>
+    <li><b>Later, when voice becomes a ROS program:</b> the environment must also see ROS's Python. That is done by creating it with <code>--system-site-packages</code>. We will check this then.</li>
+    <li><b>Deleting it is safe.</b> It is only a folder. The libraries just have to be installed again.</li>
+  </ul>
+</div>
+</div>
+<input class="wsearch" id="wq" type="search" placeholder="Search: venv, grep, launch file, PID, topic ..." aria-label="Filter words">
+<div id="wordgrid"></div>
+</section>
+
+<!-- ============ 10. WHAT WE DID ============ -->
+<section id="history">
+<h2><small>10</small>What we did, step by step</h2>
+<p class="lead">The whole project in order, with the problems we hit and how each one was fixed. The numbers we measured are at the end.</p>
+<style>
+.tl{margin-top:16px;display:grid;gap:0;border-left:2px solid var(--line);margin-left:6px}
+.tl>div{position:relative;padding:0 0 22px 22px}
+.tl>div::before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--ok);border:2px solid var(--bg)}
+.tl h3{font-size:17px}.tl .when{font:12px var(--mono);color:var(--muted);letter-spacing:.04em}
+.tl ul{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;font-size:15px}
+.tl .fix{font-size:14.5px;color:var(--muted);margin-top:6px}.tl .fix b{color:var(--ink);font-weight:500}
+.tbl{width:100%;border-collapse:collapse;font-size:14.5px}.tbl th,.tbl td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}.tbl th{font-size:12.5px;color:var(--muted);font-weight:500}
+.tbl td:first-child{font-weight:500}
+.sc{overflow-x:auto}
+.h2s{font-size:19px;margin:26px 0 8px}
+</style>
+<div class="tl" id="tl"></div>
+<h3 class="h2s">Problems we hit, and the fix</h3>
+<div class="card sc"><table class="tbl" id="probtbl"><thead><tr><th>What went wrong</th><th>Why</th><th>Fix</th></tr></thead><tbody></tbody></table></div>
+<h3 class="h2s">Decisions we made</h3>
+<div class="card"><ul id="decs" style="margin:0;padding-left:20px;display:grid;gap:6px;font-size:15px"></ul></div>
+<h3 class="h2s">Numbers to remember</h3>
+<div class="card sc"><table class="tbl" id="numtbl"><thead><tr><th>What</th><th>Value</th><th>Where it comes from</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+</main>
+
+<script>
+/* ---------- helpers ---------- */
+function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==="class")e.className=attrs[k];else if(k==="text")e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}(kids||[]).forEach(function(c){e.appendChild(c)});return e}
+function copyText(text,btn){
+  var done=function(ok){var o=btn.textContent;btn.textContent=ok?"Copied":"Select and copy";setTimeout(function(){btn.textContent=o},1400)};
+  try{navigator.clipboard.writeText(text).then(function(){done(true)},function(){fallback()})}catch(e){fallback()}
+  function fallback(){try{var t=document.createElement("textarea");t.value=text;t.style.position="fixed";t.style.opacity="0";document.body.appendChild(t);t.select();var ok=document.execCommand("copy");document.body.removeChild(t);done(ok)}catch(e){done(false)}}
+}
+document.addEventListener("click",function(ev){var b=ev.target.closest("[data-copy-id]");if(b){var p=document.getElementById(b.getAttribute("data-copy-id"));copyText(p.textContent,b)}});
+
+/* ---------- 1. diagram ---------- */
+var NODES={
+ keyboard:{t:"Keyboard drive",s:"ok",st:"works",what:"You hold w, a, s, d (or arrows). It sends short text commands like F 60 or L 40, ten times a second. When you let go it sends S (stop). It does not talk to the Arduino itself; it only publishes the text.",run:"Terminal 8, only when you want to drive by hand.",check:"ros2 topic echo /servebot/cmd"},
+ cmdvel:{t:"cmd_vel to V",s:"ok",st:"works, not needed until Nav2",what:"Nav2 speaks in metres per second and radians per second (/cmd_vel). The Arduino wants wheel speeds. This program converts one into the other and sends V left right. If /cmd_vel is quiet for 0.4 s it sends S.",run:"Not in the terminal list yet. Start it when Nav2 drives: python3 servebot_cmdvel.py",check:"ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist \"{linear: {x: 0.3}}\""},
+ nav2:{t:"Nav2",s:"later",st:"installed, not set up",what:"The driver. You give it a goal on the map. It plans a path, follows it, avoids obstacles and sends /cmd_vel. We decide its settings together with your friend.",run:"Planned step 4.",check:"ros2 pkg list | grep nav2_bringup"},
+ mission:{t:"Voice and mission",s:"later",st:"experiments only",what:"Voice: microphone, then Whisper (speech to text), then a small local language model that returns JSON like {\"action\":\"go_to_table\",\"table\":3}. The mission program will turn that into a Nav2 goal. The test scripts exist in the project folder. They are not connected to the robot yet.",run:"Planned step 7.",check:"python3 intent_test.py"},
+ bridge:{t:"Bridge",s:"ok",st:"works",what:"The only program that talks to the Arduino (USB, 115200 baud). It reads a short T line 20 times a second (wheel ticks, gyro angle, state) and publishes it. It sends the allowed text commands to the Arduino and sends S when it closes.",run:"Terminal 1.",check:"ros2 topic echo /servebot/ticks"},
+ odom:{t:"Odometry",s:"ok",st:"works",what:"Turns wheel ticks and the gyro angle into position x, y and heading. Publishes /odom and the TF odom to base_link. It starts at 0,0 every time, which is why we need localization.",run:"Terminal 2.",check:"ros2 topic echo /odom --once"},
+ amcl:{t:"Map server and AMCL",s:"ok",st:"works",what:"The map server loads maps/room1. AMCL compares the lidar scan with that map and publishes the TF map to odom. That tells the robot where it is in the room. It needs one start (global search or a clicked pose).",run:"Terminal 6, then Terminal 7 once.",check:"ros2 topic echo /amcl_pose --once"},
+ fgb:{t:"Foxglove bridge",s:"ok",st:"works",what:"Opens a websocket on port 8765 so the Foxglove app on your PC can read the topics. It does not change anything on the robot.",run:"Terminal 5.",check:"ros2 topic list"},
+ arduino:{t:"Arduino Uno and motors",s:"ok",st:"works",what:"Your friend's v15 motor firmware plus our ROS changes. Two DAC chips set the speed of each wheel controller. Relays swap the motor phases to go backward (only when stopped). Hall sensors count ticks. A GY-91 gyro gives the heading. Commands: F B R L S + - H V O. It stops by itself after 0.5 s without a command.",run:"Runs by itself on the robot. Upload new code with the Arduino IDE on your PC.",check:"The T lines in Terminal 1 come from it."},
+ oak:{t:"OAK-D camera",s:"later",st:"experiments only",what:"A camera with depth. QR reading and a depth read-out already work as test scripts (qr_reader.py, readout.py). The plan: show low obstacles to Nav2, because the lidar at 106 cm cannot see chair legs or bags. Your friend works on it.",run:"Planned step 6.",check:"python3 readout.py"},
+ lidar:{t:"RPLIDAR A1M8",s:"ok",st:"works",what:"Spins and measures the distance to walls in a flat circle. Slamtec's driver sllidar_ros2 (in src/) publishes it as /scan, frame laser. Terminal 4 tells ROS where the lidar sits on the robot (11 cm behind the axle, 1.065 m high).",run:"Terminal 3 (driver) and Terminal 4 (position).",check:"ros2 topic hz /scan"},
+ pc:{t:"Your PC",s:"ok",st:"works",what:"Runs Foxglove in the browser. It only shows data. If the PC sleeps, the robot does not care.",run:"app.foxglove.dev",check:"Connection: ws://192.168.1.129:8765"}
+};
+(function(){
+  var panel=document.getElementById("nd");
+  function show(id){
+    var n=NODES[id];document.querySelectorAll("#flow .node").forEach(function(g){g.classList.toggle("sel",g.dataset.id===id)});
+    panel.textContent="";
+    var h=el("h3",{},[el("span",{text:n.t}),el("span",{class:"pill "+(n.s==="ok"?"ok":"later"),text:n.st})]);
+    var dl=el("dl",{},[el("dt",{text:"What it does"}),el("dd",{text:n.what}),el("dt",{text:"Where it runs"}),el("dd",{text:n.run}),el("dt",{text:"Try it"}),el("dd",{},[el("code",{text:n.check})])]);
+    panel.appendChild(h);panel.appendChild(dl);
+  }
+  document.querySelectorAll("#flow .node").forEach(function(g){
+    g.addEventListener("click",function(){show(g.dataset.id)});
+    g.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();show(g.dataset.id)}});
+  });
+  show("bridge");
+})();
+
+/* ---------- 2. files ---------- */
+var FILES=[
+ {d:0,n:"servebot_ws/",k:"dir",title:"servebot_ws/",what:"The whole project. It is a ROS 2 workspace and a Git repository (private on GitHub: Ahmad-S20/servebot_ws).",where:"Stays."},
+ {d:1,n:"build/  install/  log/",k:"dir",title:"build/  install/  log/",what:"Made by colcon build. They hold the compiled packages and the setup.bash file that Terminal commands use. Never edit them. You can delete them and run colcon build again.",where:"Stays, not in Git."},
+ {d:1,n:"src/",k:"dir",title:"src/",what:"The ROS packages. This is where final code should live.",where:"Stays."},
+ {d:2,n:"servebot_base/",k:"skel",title:"servebot_base",what:"Package for the movement code. It holds one file, base_node.py. mapping.launch.py starts it with simulated: True, so it is a fake base from the early days, before the motors worked. The programs we really run (bridge, odometry, cmd_vel) are loose in the main folder.",where:"Bridge, odometry and cmd_vel move here after Nav2 works. The fake base can then be deleted."},
+ {d:2,n:"servebot_bringup/",k:"skel",title:"servebot_bringup",what:"Has two early launch files. mapping.launch.py starts the lidar, slam_toolbox (with slam.yaml), Foxglove, the lidar position and the fake base, all with one command. But it is out of date: it puts the lidar at x 0, height 1.05 m (the real values are 11 cm behind the axle and 1.065 m), and it has no real motors or odometry. camera.launch.py I have not opened.",where:"The place for one launch file that replaces terminals 1 to 6. We update mapping.launch.py to the real setup."},
+ {d:2,n:"servebot_description/",k:"skel",title:"servebot_description",what:"Empty so far (only an empty __init__.py). It is meant for the robot's shape: size, wheel positions, lidar position. Nav2 uses the robot size for planning.",where:"We fill it when we set the real robot footprint (53 to 54 cm wide)."},
+ {d:2,n:"servebot_interfaces/",k:"skel",title:"servebot_interfaces",what:"Empty so far. It is meant for custom message types, if our programs ever need their own kind of message.",where:"Stays, or delete it if we never need custom messages."},
+ {d:2,n:"servebot_mission/",k:"skel",title:"servebot_mission",what:"Empty so far. It is meant to be the brain that turns \"go to table 3\" into a Nav2 goal and runs the steps of one job.",where:"Built at step 7."},
+ {d:2,n:"servebot_tray/",k:"skel",title:"servebot_tray",what:"Empty so far. It is meant for the tray lift (stepper motor) and the weight sensor on a separate Arduino Uno. The tray hardware itself already works.",where:"Stays."},
+ {d:2,n:"servebot_vision/",k:"skel",title:"servebot_vision",what:"Empty so far. It is meant for the camera nodes (OAK-D): QR reading and low-obstacle detection.",where:"qr_reader.py moves here when stable."},
+ {d:2,n:"servebot_voice/",k:"skel",title:"servebot_voice",what:"Empty so far. It is meant for the microphone, speech to text and command extraction.",where:"The voice test scripts become a node here later."},
+ {d:2,n:"sllidar_ros2/",k:"dir",title:"sllidar_ros2",what:"Slamtec's own driver for the RPLIDAR, built from source. Not our code. It has launch files for many lidar models. We use sllidar_a1_launch.py in Terminal 3. It also has udev scripts (create_udev_rules.sh) that give the lidar a fixed USB name.",where:"Stays. Do not edit."},
+ {d:1,n:"maps/room1.pgm + room1.yaml",k:"dir",title:"maps/",what:"The saved map. The .pgm is the picture (black walls, white floor). The .yaml says its resolution (5 cm per pixel) and where its origin is. Terminal 6 loads the .yaml.",where:"Stays."},
+ {d:1,n:"firmware/",k:"dir",title:"firmware/",what:"Two folders, servebot_heading and servebot_ros, and both are empty. The current Arduino file (v15 with the ROS changes and V command) lives only on your PC.",where:"Copy the .ino into firmware/servebot_ros/ when you want it backed up in Git."},
+ {d:1,n:"docs/SETUP.md",k:"dir",title:"docs/SETUP.md",what:"Setup notes written earlier.",where:"Stays. Add this guide's text later."},
+ {d:1,n:"servebot_slam.yaml",k:"cfg",title:"servebot_slam.yaml",what:"Settings for slam_toolbox (drawing the map). Copied from the default and changed: base frame base_link, 0.2 m minimum travel, 12 m maximum range.",where:"config/"},
+ {d:1,n:"slam.yaml",k:"cfg",title:"slam.yaml",what:"A shorter, older SLAM settings file: mapping mode only, without the solver (Ceres) settings that servebot_slam.yaml has. mapping.launch.py still points to this one. In our terminals we used servebot_slam.yaml for the real map.",where:"Keep it for now. When we update mapping.launch.py to use servebot_slam.yaml, delete this one."},
+ {d:1,n:"servebot_nav2.yaml",k:"cfg",title:"servebot_nav2.yaml",what:"Nav2 settings. A copy of the default, with base_footprint changed to base_link. Terminal 6 uses it for AMCL. Planner and controller parts are still default.",where:"config/"},
+ {d:1,n:"oak.yaml",k:"cfg",title:"oak.yaml",what:"Probably settings for the OAK-D camera driver (depthai), such as which streams are on and the resolution. I have not opened it. Run cat ~/servebot_ws/oak.yaml and I will explain it line by line.",where:"config/"},
+ {d:1,n:"servebot_bridge.py",k:"real",title:"servebot_bridge.py",what:"ROS node between the Pi and the Arduino. Publishes /servebot/ticks, /servebot/yaw, /servebot/state. Forwards text commands from /servebot/cmd (F B R L S X + - H V).",where:"src/servebot_base/ (later). Terminal 1."},
+ {d:1,n:"servebot_odom.py",k:"real",title:"servebot_odom.py",what:"Wheel ticks + gyro angle into /odom and TF odom to base_link. Has a service /servebot/reset_odom to set 0,0.",where:"src/servebot_base/ (later). Terminal 2."},
+ {d:1,n:"servebot_cmdvel.py",k:"real",title:"servebot_cmdvel.py",what:"/cmd_vel (Twist) into V left right. Safe stop when the commands stop.",where:"src/servebot_base/ (later). Started when Nav2 drives."},
+ {d:1,n:"servebot_keyboard.py",k:"tool",title:"servebot_keyboard.py",what:"Drive by hand: w/a/s/d, + and - for speed, space to stop, q to quit. Used while drawing the map and for testing.",where:"tools/. Terminal 8."},
+ {d:1,n:"servebot_test_forward.py",k:"test",title:"servebot_test_forward.py",what:"Drives forward for a few seconds, stops, prints ticks, distance and turn. We used it to measure ticks per metre.",where:"testing/movement/"},
+ {d:1,n:"servebot_turn.py",k:"test",title:"servebot_turn.py",what:"Turn by an angle, open loop. Accuracy was about 15 degrees. Nav2 will replace it because Nav2 corrects all the time.",where:"testing/movement/"},
+ {d:1,n:"stt_test.py",k:"test",title:"stt_test.py",what:"Reads a recorded microphone file and turns it into text with faster-whisper. Run it with the voice environment on: source ~/voice_env/bin/activate",where:"testing/voice/"},
+ {d:1,n:"live_stt.py",k:"test",title:"live_stt.py",what:"Listens live (5 seconds) and prints the text. Whisper tiny.en on the CPU. Run it with the voice environment on: source ~/voice_env/bin/activate",where:"testing/voice/"},
+ {d:1,n:"live_demo.py",k:"test",title:"live_demo.py",what:"Live listening that ends a sentence after 1 second of quiet (maximum 15 s). Run it with the voice environment on: source ~/voice_env/bin/activate",where:"testing/voice/"},
+ {d:1,n:"intent_test.py",k:"test",title:"intent_test.py",what:"Sends a sentence to the local language model and asks for ONE JSON command: go_to_table, stop or go_home.",where:"testing/voice/"},
+ {d:1,n:"qr_reader.py",k:"test",title:"qr_reader.py",what:"ROS node that reads QR codes from the camera image (OpenCV).",where:"src/servebot_vision/ when stable."},
+ {d:1,n:"readout.py",k:"test",title:"readout.py",what:"Prints depth and detection messages from the OAK-D camera.",where:"testing/vision/"},
+ {d:1,n:"make_qr.py",k:"tool",title:"make_qr.py",what:"Creates the QR code pictures table_1, table_2 and table_3 as PNG files.",where:"tools/"}
+];
+(function(){
+  var tree=document.getElementById("tree"),fd=document.getElementById("fd"),btns=[];
+  var names={real:"real code we use",tool:"helper tool",test:"test or experiment",cfg:"settings file",skel:"ROS package folder (little or no code yet)",dir:"folder or generated"};
+  function show(i){
+    var f=FILES[i];btns.forEach(function(b,j){b.classList.toggle("sel",i===j)});
+    fd.textContent="";fd.appendChild(el("h3",{text:f.title}));
+    fd.appendChild(el("span",{class:"pill "+(f.k==="real"?"ok":f.k==="test"?"later":"gen"),text:names[f.k]}));
+    fd.appendChild(el("p",{text:f.what}));
+    var r=el("div",{class:"row"},[el("b",{text:"Where it should live"}),document.createTextNode(f.where)]);fd.appendChild(r);
+  }
+  FILES.forEach(function(f,i){
+    var b=el("button",{class:"k-"+f.k,type:"button"},[el("span",{class:"dot"}),el("span",{text:f.n})]);
+    b.style.paddingLeft=(8+f.d*18)+"px";b.addEventListener("click",function(){show(i)});tree.appendChild(b);btns.push(b);
+  });
+  show(FILES.map(function(f){return f.n}).indexOf("servebot_bridge.py"));
+  var t=document.getElementById("v-today"),p=document.getElementById("v-prop"),vt=document.getElementById("view-today"),vp=document.getElementById("view-prop");
+  function set(today){t.setAttribute("aria-pressed",today);p.setAttribute("aria-pressed",!today);vt.hidden=!today;vp.hidden=today}
+  t.addEventListener("click",function(){set(true)});p.addEventListener("click",function(){set(false)});
+})();
+
+/* ---------- 3. terminals ---------- */
+var SRC="source ~/servebot_ws/install/setup.bash";
+var TERMS=[
+ {n:1,t:"Bridge",why:"Connects the Pi to the Arduino. Everything that moves or counts wheels goes through it.",cmd:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_bridge.py --ros-args -p port:=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0",note:"Wait for SERVEBOT READY and the T lines."},
+ {n:2,t:"Odometry",why:"Calculates where the robot moved since it started and publishes /odom and the TF odom to base_link.",cmd:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_odom.py --ros-args -p ticks_per_meter:=162.0 -p wheel_distance:=0.53"},
+ {n:3,t:"Lidar driver",why:"Starts the RPLIDAR and publishes /scan.",cmd:SRC+"\nros2 launch sllidar_ros2 sllidar_a1_launch.py serial_port:=/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0 frame_id:=laser"},
+ {n:4,t:"Lidar position",why:"Tells ROS where the lidar sits on the robot: 11 cm behind the axle, 1.065 m high. Without it the scan does not line up with the robot.",cmd:SRC+"\nros2 run tf2_ros static_transform_publisher --x -0.11 --y 0 --z 1.065 --frame-id base_link --child-frame-id laser",note:"After Saturday's hole change --z to about 1.04."},
+ {n:5,t:"Foxglove bridge",why:"Lets Foxglove on your PC see all the topics.",cmd:SRC+"\nros2 launch foxglove_bridge foxglove_bridge_launch.xml"},
+ {n:6,t:"Localization",why:"Loads the saved map and runs AMCL. This makes the map to odom link.",cmd:SRC+"\nros2 launch nav2_bringup localization_launch.py map:=$HOME/servebot_ws/maps/room1.yaml params_file:=$HOME/servebot_ws/servebot_nav2.yaml use_sim_time:=false",note:"Wait for \"Managed nodes are active\" before Terminal 7."},
+ {n:7,t:"Start the search (once)",why:"AMCL spreads its guesses over the whole map. Then you drive a little and it finds itself.",cmd:SRC+"\nros2 service call /reinitialize_global_localization std_srvs/srv/Empty",note:"It finishes right away. Close this terminal after."},
+ {n:8,t:"Keyboard drive",why:"Drive by hand. Only when you want to drive.",cmd:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_keyboard.py --speed 60 --turn 40 --hold 0.35",note:"Keep a hand near the power. q quits."}
+];
+(function(){
+  var g=document.getElementById("tgrid");
+  TERMS.forEach(function(t){
+    var pre=el("pre",{class:"cmd",id:"tc"+t.n,text:t.cmd});
+    var btn=el("button",{class:"copy",type:"button","data-copy-id":"tc"+t.n,text:"Copy"});
+    var kids=[el("h3",{},[el("span",{class:"tnum",text:"T"+t.n}),el("span",{text:t.t})]),el("p",{text:t.why}),pre,el("div",{},[btn])];
+    if(t.note)kids.push(el("p",{style:"font-size:13.5px;color:var(--muted)",text:t.note}));
+    g.appendChild(el("div",{class:"card tcard"},kids));
+  });
+})();
+
+/* ---------- 6. installed ---------- */
+var INST=[
+ {g:"Lidar",src:"built from source in src/",why:"Driver for the RPLIDAR A1M8, from Slamtec. It publishes /scan.",items:[["sllidar_ros2","Slamtec driver (not apt)"]]},
+ {g:"Map drawing (SLAM)",src:"apt",why:"Draws the map while you drive and saves it.",items:[["ros-jazzy-slam-toolbox","SLAM program"],["ros-jazzy-nav2-map-server","also saves and loads maps"]]},
+ {g:"Localization",src:"apt, part of Nav2",why:"Loads the saved map and finds the robot on it.",items:[["ros-jazzy-nav2-amcl","particle localization"],["ros-jazzy-nav2-map-server","serves the map"],["ros-jazzy-nav2-lifecycle-manager","starts nodes in order"]]},
+ {g:"Navigation (Nav2)",src:"apt, came with nav2-bringup",why:"Everything for \"go to this point\". One install pulled in all of these. Not set up yet.",items:[["ros-jazzy-nav2-bringup","launch files and default settings"],["ros-jazzy-nav2-bt-navigator","the manager"],["ros-jazzy-nav2-behavior-tree","decision logic"],["ros-jazzy-nav2-behaviors","spin, back up, wait"],["ros-jazzy-nav2-planner","path planner"],["ros-jazzy-nav2-navfn-planner","simple planner"],["ros-jazzy-nav2-smac-planner","advanced planner"],["ros-jazzy-nav2-theta-star-planner","planner"],["ros-jazzy-nav2-controller","path follower"],["ros-jazzy-nav2-dwb-controller","follower type"],["ros-jazzy-nav2-mppi-controller","follower type"],["ros-jazzy-nav2-regulated-pure-pursuit-controller","follower type"],["ros-jazzy-nav2-graceful-controller","follower type"],["ros-jazzy-nav2-rotation-shim-controller","turn first, then follow"],["ros-jazzy-nav2-costmap-2d","obstacle grid"],["ros-jazzy-nav2-voxel-grid","3D obstacles (camera)"],["ros-jazzy-nav2-smoother","smooth the path"],["ros-jazzy-nav2-constrained-smoother","smooth the path"],["ros-jazzy-nav2-velocity-smoother","smooth speed changes"],["ros-jazzy-nav2-collision-monitor","last-second safety stop"],["ros-jazzy-nav2-waypoint-follower","visit a list of points (tables)"],["ros-jazzy-nav2-simple-commander","Python way to send goals"],["ros-jazzy-nav2-route","route graph"],["ros-jazzy-nav2-msgs","message types"],["ros-jazzy-nav2-util","helpers"],["ros-jazzy-nav2-common","helpers"],["ros-jazzy-nav2-core","interfaces"],["ros-jazzy-nav2-rviz-plugins","RViz add-ons"],["ros-jazzy-nav2-minimal-tb3-sim","test robot (not needed)"],["ros-jazzy-nav2-minimal-tb4-sim","test robot (not needed)"],["ros-jazzy-nav2-minimal-tb4-description","test robot (not needed)"]]},
+ {g:"Camera (OAK-D)",src:"apt",why:"Driver and tools for the OAK-D camera: color, depth, detections.",items:[["ros-jazzy-depthai","core library"],["ros-jazzy-depthai-ros","meta package"],["ros-jazzy-depthai-ros-driver","the camera node"],["ros-jazzy-depthai-bridge","camera data into ROS images"],["ros-jazzy-depthai-descriptions","camera model"],["ros-jazzy-depthai-examples","examples"],["ros-jazzy-depthai-filters","image filters"],["ros-jazzy-depthai-ros-msgs","message types"]]},
+ {g:"Viewing",src:"apt",why:"Foxglove is what we use. RViz is the older viewer, installed but unused.",items:[["ros-jazzy-foxglove-bridge","the websocket for Foxglove"],["ros-jazzy-foxglove-msgs","message types"],["ros-jazzy-rviz-common","RViz"],["ros-jazzy-rviz-default-plugins","RViz"],["ros-jazzy-rviz-imu-plugin","RViz"],["ros-jazzy-rviz-rendering","RViz"],["ros-jazzy-rviz-ogre-vendor","RViz"],["ros-jazzy-rviz-assimp-vendor","RViz"]]},
+ {g:"Frames and robot model",src:"apt",why:"TF (coordinate frames) and robot description tools.",items:[["ros-jazzy-tf2-ros","TF in C++"],["ros-jazzy-tf2-ros-py","TF in Python"],["ros-jazzy-robot-state-publisher","publishes the robot model frames"],["ros-jazzy-xacro","write robot models with variables"]]},
+ {g:"Python libraries",src:"pip",why:"Used by our own scripts.",items:[["pyserial 3.5","USB serial to the Arduino"],["numpy 1.26.4","fast math on arrays"],["pillow 10.2.0","images, map pictures"],["depthai-ros-driver 2.13.0","camera Python parts"],["depthai-ros-msgs 2.13.0","camera messages"]]},
+ {g:"In the voice environment (~/voice_env)",src:"virtual environment",why:"The system python3 does not know faster_whisper. It lives in a virtual environment (a private Python folder) at ~/voice_env. Switch it on before running the voice scripts: source ~/voice_env/bin/activate. Checked: faster-whisper, OpenCV and qrcode are all in it.",items:[["faster-whisper","speech to text, model tiny.en"],["opencv (cv2)","image processing, QR reading"],["qrcode","makes QR pictures"]]},
+ {g:"Local language model",src:"installed earlier",why:"Turns a sentence into a command. Switched off on purpose until the whole robot is put together. The command ollama list printed nothing because its server was not running.",items:[["Ollama","runs models on the Pi"],["Qwen2.5 1.5B","the small model"]]},
+ {g:"On the Arduino",src:"built in",why:"No extra install. These come with the Arduino IDE on your PC.",items:[["Wire","I2C to the DAC chips and gyro"],["EEPROM","remembers learned start values"],["avr/wdt","watchdog: reset if it hangs"]]},
+ {g:"Tools",src:"mixed",why:"Things around the code.",items:[["ROS 2 Jazzy","the robot software, on Ubuntu 24.04"],["colcon","builds packages (made build/ install/ log/)"],["git + GitHub","history and backup"],["VS Code Remote-SSH","edit files on the Pi from the PC"],["Foxglove","web app, not installed on the Pi"]]}
+];
+(function(){
+  var root=document.getElementById("inst");
+  INST.forEach(function(gr){
+    var ul=el("ul");gr.items.forEach(function(it){ul.appendChild(el("li",{},[document.createTextNode(it[0]),el("em",{text:it[1]})]))});
+    root.appendChild(el("div",{class:"card ig"},[el("h3",{},[el("span",{text:gr.g}),el("span",{text:"source: "+gr.src+" · "+gr.items.length+(gr.items.length===1?" item":" items")})]),el("p",{class:"why",text:gr.why}),ul]));
+  });
+  document.getElementById("q").addEventListener("input",function(e){
+    var q=e.target.value.trim().toLowerCase();
+    root.querySelectorAll(".ig").forEach(function(g){
+      var any=false;
+      g.querySelectorAll("li").forEach(function(li){var m=!q||li.textContent.toLowerCase().indexOf(q)>=0||g.querySelector("h3").textContent.toLowerCase().indexOf(q)>=0;li.classList.toggle("hide",!m);if(m)any=true});
+      g.classList.toggle("hide",!any);
+    });
+  });
+})();
+
+/* ---------- 4. particle demo ---------- */
+// CORE-START
+var POLY=[[5,5],[95,5],[95,55],[50,55],[50,35],[30,35],[30,55],[5,55]];
+function inside(x,y){var c=false;for(var i=0,j=POLY.length-1;i<POLY.length;j=i++){var xi=POLY[i][0],yi=POLY[i][1],xj=POLY[j][0],yj=POLY[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
+function ray(x,y,a,max){var dx=Math.cos(a),dy=Math.sin(a),best=max;for(var i=0;i<POLY.length;i++){var x1=POLY[i][0],y1=POLY[i][1],x2=POLY[(i+1)%POLY.length][0],y2=POLY[(i+1)%POLY.length][1],ex=x2-x1,ey=y2-y1,den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;var t=((x1-x)*ey-(y1-y)*ex)/den,u=((x1-x)*dy-(y1-y)*dx)/den;if(t>=0&&u>=0&&u<=1&&t<best)best=t}return best}
+var NR=16,MAXR=80,NP=500;
+function scan(x,y,a){var z=[];for(var k=0;k<NR;k++)z.push(ray(x,y,a+k*2*Math.PI/NR,MAXR));return z}
+function gauss(){var u=0,v=0;while(u===0)u=Math.random();while(v===0)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function randomPose(){var x,y;do{x=5+Math.random()*90;y=5+Math.random()*50}while(!inside(x,y));return {x:x,y:y,a:Math.random()*2*Math.PI}}
+var robot=randomPose(),P=[];
+function spread(){P=[];for(var i=0;i<NP;i++){var q=randomPose();q.w=1/NP;P.push(q)}}
+function moveRobot(d,da){robot.a+=da;if(d>0){var nx=robot.x+d*Math.cos(robot.a),ny=robot.y+d*Math.sin(robot.a);if(inside(nx,ny)&&ray(robot.x,robot.y,robot.a,MAXR)>d+2){robot.x=nx;robot.y=ny;return d}return 0}return 0}
+function step(d,da){
+  var did=moveRobot(d,da);
+  P.forEach(function(p){p.a+=da+gauss()*0.02;var dd=did+(did?gauss()*0.12:0);p.x+=dd*Math.cos(p.a)+gauss()*0.12;p.y+=dd*Math.sin(p.a)+gauss()*0.12});
+  var z=scan(robot.x,robot.y,robot.a).map(function(v){return v+gauss()*0.8}),sum=0,sig=4.5;
+  P.forEach(function(p){if(!inside(p.x,p.y)){p.w=0;return}var e=0,zp=scan(p.x,p.y,p.a);for(var k=0;k<NR;k++){var df=Math.min(z[k],MAXR)-zp[k];e+=df*df}p.w=Math.exp(-e/(2*sig*sig*NR));sum+=p.w});
+  if(sum<1e-12){spread();return}
+  var N=P.length,out=[],r=Math.random()/N,c=P[0].w/sum,i=0;
+  for(var m=0;m<N;m++){var u=r+m/N;while(u>c&&i<N-1){i++;c+=P[i].w/sum}out.push({x:P[i].x,y:P[i].y,a:P[i].a,w:1/N})}
+  P=out;
+}
+function estimate(){var sx=0,sy=0,sc=0,ss=0,n=P.length;P.forEach(function(p){sx+=p.x;sy+=p.y;sc+=Math.cos(p.a);ss+=Math.sin(p.a)});var mx=sx/n,my=sy/n,v=0;P.forEach(function(p){v+=(p.x-mx)*(p.x-mx)+(p.y-my)*(p.y-my)});return {x:mx,y:my,a:Math.atan2(ss,sc),spread:Math.sqrt(v/n),err:Math.hypot(mx-robot.x,my-robot.y)}}
+function autoMove(){var ahead=ray(robot.x,robot.y,robot.a,MAXR);if(ahead>10)return [1.6,(Math.random()-.5)*0.12];return [0,(Math.random()<.5?-1:1)*0.45]}
+// CORE-END
+(function(){
+  var cv=document.getElementById("sim"),ctx=cv.getContext("2d"),S=6.4,timer=null,msg=document.getElementById("simmsg");
+  var css=getComputedStyle(document.documentElement);
+  function col(n,f){var v=css.getPropertyValue(n).trim();return v||f}
+  function draw(){
+    css=getComputedStyle(document.documentElement);
+    var ink=col("--ink","#15222b"),mut=col("--muted","#566873"),ok=col("--ok","#10795a"),band=col("--band","#e9eff0");
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.beginPath();POLY.forEach(function(p,i){i?ctx.lineTo(p[0]*S,p[1]*S):ctx.moveTo(p[0]*S,p[1]*S)});ctx.closePath();
+    ctx.fillStyle=band;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=ink;ctx.stroke();
+    var e=estimate();
+    ctx.fillStyle="rgba(224,123,26,.75)";ctx.strokeStyle="rgba(224,123,26,.75)";ctx.lineWidth=1;
+    P.forEach(function(p){ctx.beginPath();ctx.arc(p.x*S,p.y*S,2,0,6.2832);ctx.fill();ctx.beginPath();ctx.moveTo(p.x*S,p.y*S);ctx.lineTo((p.x+2.2*Math.cos(p.a))*S,(p.y+2.2*Math.sin(p.a))*S);ctx.stroke()});
+    ctx.strokeStyle="rgba(47,127,214,.35)";ctx.lineWidth=1;
+    for(var k=0;k<NR;k++){var a=robot.a+k*2*Math.PI/NR,d=ray(robot.x,robot.y,a,MAXR);ctx.beginPath();ctx.moveTo(robot.x*S,robot.y*S);ctx.lineTo((robot.x+d*Math.cos(a))*S,(robot.y+d*Math.sin(a))*S);ctx.stroke()}
+    ctx.save();ctx.translate(robot.x*S,robot.y*S);ctx.rotate(robot.a);ctx.fillStyle="#2f7fd6";ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(11,0);ctx.lineTo(-8,7);ctx.lineTo(-8,-7);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+    if(e.spread<5){ctx.strokeStyle=ok;ctx.lineWidth=3;ctx.beginPath();ctx.arc(e.x*S,e.y*S,16,0,6.2832);ctx.stroke()}
+    if(e.spread>=14)msg.textContent="Lost: the guesses are everywhere. The robot only knows 'somewhere in this room'. Press Auto drive.";
+    else if(e.spread>=5)msg.textContent="Narrowing down: guesses that do not match the lidar are dying. Keep driving.";
+    else msg.textContent=(e.err<5?"Found it. ":"Locked on a wrong spot, press 'Spread guesses' again. ")+"The green ring is the best guess, "+e.err.toFixed(1)+" units from the real robot.";
+  }
+  function once(m){step(m[0],m[1]);draw()}
+  function stop(){if(timer){clearInterval(timer);timer=null}var b=document.getElementById("b-auto");b.setAttribute("aria-pressed","false");b.textContent="2 · Auto drive"}
+  document.getElementById("b-spread").addEventListener("click",function(){stop();spread();draw()});
+  document.getElementById("b-auto").addEventListener("click",function(){if(timer){stop();return}var b=this;b.setAttribute("aria-pressed","true");b.textContent="2 · Stop driving";timer=setInterval(function(){once(autoMove())},90)});
+  document.getElementById("b-fwd").addEventListener("click",function(){stop();once([3,0])});
+  document.getElementById("b-left").addEventListener("click",function(){stop();once([0,-0.5])});
+  document.getElementById("b-right").addEventListener("click",function(){stop();once([0,0.5])});
+  document.getElementById("b-move").addEventListener("click",function(){stop();robot=randomPose();spread();draw()});
+  spread();draw();
+})();
+
+/* ---------- 8. code files ---------- */
+var CODE=[
+{g:"Arduino (robot firmware)",id:"ino",name:"servebot_v15_ros.ino",st:"ok",stt:"works",
+ idea:"The Arduino is the robot's muscle controller. It turns a short text command such as F 60 into smooth, straight driving, and it reports wheel ticks and gyro angle 20 times a second. Safety is built in: no command for 0.5 s means stop.",
+ why:"ROS on the Pi decides where to go. But something with exact, fast timing has to drive the motor controllers 200 times a second, count the Hall pulses and read the gyro. A Raspberry Pi running Linux is not good at that. The Arduino is.",
+ credit:"Base: your friend's FINAL v15 sketch (soft start, start values, relays, gyro heading hold). We added the ROS parts. The file lives on your PC, not in Git yet.",
+ how:[
+  "Power-up: stay still for 3 s while the gyro calibrates (500 samples). Find both DAC chips (it searches addresses 0x60 to 0x67). Set both outputs to 0. Load the learned values from EEPROM.",
+  "Every 5 ms (200 times a second): read the gyro, run the heading controller, read the Hall tick counters, work out each wheel's speed over the last 40 ms, run one speed controller per wheel, and write a new number to its DAC chip.",
+  "A DAC chip (MCP4725) gives a voltage from a number 0 to 4095. That voltage is the 'throttle' for one motor controller. Around 1020 to 1040 is where a wheel just starts to turn forward.",
+  "A command arrives as a text line over USB. It becomes a plan: which way each wheel turns, straight or turn, what speed. A state machine runs the plan: STOPPED, STARTING, FORWARD / BACKWARD / TURN, STOPPING.",
+  "Soft start (no push): both wheels jump to just under their own start value in the same 5 ms step. After 300 ms, only the wheel that has not moved yet is pushed up in small steps, until its Hall sensor counts 3 ticks.",
+  "While running: each wheel has a feed-forward (a guess of the throttle for that speed, learned and saved) plus a PI correction. When driving straight, the gyro heading controller adds a small speed difference between the wheels (at most 30%) to hold the direction.",
+  "Changing direction (F to B, or a turn): slow down, fade the throttle out, wait until both wheels stand still, only then switch the relays (they swap the motor phases), then soft-start again. A relay never switches under current.",
+  "Every 50 ms, if switched on with O 1, it prints one short line: T <ms> <left ticks> <right ticks> <yaw degrees> <state> <gyro ok>.",
+  "Safety: no command for 0.5 s = smooth stop. A wheel that does not move for 1.5 s = stop and retry (up to 3 times), then ERROR. A lost DAC or gyro is searched for again by itself. A watchdog resets the Arduino if it ever hangs."],
+ cmds:[["F  or  F 60","forward (the number is ticks per second)"],["B  or  B 60","backward, on the same straight line"],["R 40 / L 40","turn right / left. Turn speed 40 to 80"],["S  (or X)","smooth stop"],["+  /  -","speed up / down by 10"],["H","take the direction now as the new straight line"],["V 60 60","wheel speeds (left right, ticks/s, minus = backward). Added Dec 10"],["O 1 / O 0","the letter O, not a zero. Switches the T line on / off"],["? D P Z E","status, log, show learned values, reset them, store DAC power-up value (for testing)"]],
+ io:{i:["Text commands over USB, 115200 baud"],o:["T lines, 20 per second"]},
+ nums:[["Wheel speed","min 40, default 70, max 200 ticks/s (V mode max 100)"],["Speeding up / slowing","40 / 120 ticks/s per second"],["Turn speed","40 to 80 ticks/s, about 53 degrees/s at 40"],["Safe stop","500 ms without a command"],["Control loop","5 ms = 200 Hz"],["Wheel PI","Kp 0.4, Ki 2.0"],["Heading PID","Kp 2.5, Ki 0.10, Kd 0.8, max 30% of speed"],["Wheel is stuck","1.5 s, 3 retries, then ERROR"]],
+ changes:["ROS version: 115200 baud, safe stop after 0.5 s, the T line (O 1)","Faster stop: DECEL 50 to 120, STOP_DAC_STEP 2 to 6","R and L accept a speed number (R 40)","F and B hold the line with the gyro only (no distance sync)","Backward start ranges widened to the measured values","V left right (Dec 10)"],
+ prob:[["Robot curved left when driving forward","The old distance sync forced both wheels to the same tick count. But the wheels give different ticks per metre (left 166, right 158), so it fought the gyro.","Distance sync is off for F and B while the gyro works. The tools send H before each start."],
+  ["Backward start values kept dropping during a session (right 1294 down to 1186)","Not known: warm-up or relay contacts","We widened the start range. Test again from a cold start. Check the right relay wiring."],
+  ["Slow stop (about 1.1 s)","The throttle faded out gently","DECEL 120 and STOP_DAC_STEP 6. Lower them again when the robot carries cups."],
+  ["Turning on the spot starts late (1.1 to 1.5 s) and rolls on after S","The wheel going backward needs a high and changing start value","Accepted. Nav2 corrects all the time, so exact turns are not needed."],
+  ["Right Hall sensor is noisy","Not known, maybe the wires","Your friend checks the wires."]],
+ run:"Upload with the Arduino IDE on your PC. To test: Serial Monitor at 115200, type F 60, then S.",
+ note:"Not compile-tested in the cloud (no Arduino compiler there). You compiled and uploaded it, and it works."},
+
+{g:"ROS programs (the real ones)",id:"bridge",name:"servebot_bridge.py",st:"ok",stt:"works",
+ idea:"The translator between the Pi and the Arduino: USB text on one side, ROS topics on the other. It is the only program that touches the USB port.",
+ why:"Odometry, the keyboard and Nav2 should not need to know about serial ports or text formats. They only use ROS topics. If the Arduino side changes, only the bridge changes.",
+ how:[
+  "Open the serial port at 115200 baud. If it fails, try again every few seconds. The Arduino restarts when the port opens and calibrates the gyro for about 4 s, so the robot must stay still.",
+  "Every second, check that T lines are arriving. If none came for 2 s, send O 1 to switch the T line on. This also fixes things after an Arduino reset.",
+  "Read the serial port 200 times a second. Each T line is split into six numbers.",
+  "Publish the left and right ticks, the yaw angle and the state number. The yaw sign is flipped: the Arduino counts a right turn as plus, ROS counts a left turn as plus.",
+  "Listen on /servebot/cmd. A command is sent on only if its first letter is one of F B R L S X + - H V and it is at most 16 characters. It is made upper-case and written to the Arduino.",
+  "When the program closes, it sends S three times so the robot stops."],
+ io:{i:["/servebot/cmd  (String)  text like F 60, V 50 50, S"],o:["/servebot/ticks  [left, right]","/servebot/yaw  degrees, left turn = +","/servebot/state  0 stopped, 1 starting, 2 forward, 3 backward, 4 turn right, 5 turn left, 6 stopping, 7 direction change, 8 error"]},
+ nums:[["Serial speed","115200 baud"],["Read rate","200 Hz"],["T line","20 per second"],["Port","/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"]],
+ prob:[["Typed 0 1 and nothing happened","It is the letter O, not a zero (O 1 = output on)","Use the letter O. The bridge now sends it by itself."],
+  ["Bridge opened but the robot did not respond","The Arduino still had the start-value-finder sketch loaded","Upload servebot_v15_ros.ino. F and B start the finder in that other sketch."],
+  ["Terminal is noisy","The bridge prints every line the Arduino prints (heartbeat echoes)","Can be hidden later."],
+  ["Everything stops making sense","Ctrl+C in this terminal kills the bridge","Never press Ctrl+C in terminal 1 while working."]],
+ run:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_bridge.py --ros-args -p port:=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0",
+ note:"Terminal 1. Later it moves into src/servebot_base."},
+
+{g:"ROS programs (the real ones)",id:"odom",name:"servebot_odom.py",st:"ok",stt:"works",
+ idea:"Counts how far the robot moved and turned since it started, and publishes that as a position x, y and heading. It always starts at 0, 0.",
+ why:"Nav2 and AMCL need to know how the robot moved between two lidar scans. Wheel ticks and the gyro give that, quickly and smoothly. They drift a little, which AMCL then corrects.",
+ how:[
+  "Wait for new ticks and a new yaw angle (they come from the same Arduino line).",
+  "Distance of each wheel = change in ticks divided by 162 ticks per metre.",
+  "Distance moved = the average of the two wheels.",
+  "Direction = the gyro angle since the start. (Backup way: the difference of the wheels divided by 0.53 m, if use_imu_yaw is false.)",
+  "Move along the middle of the old and new direction: x grows by distance times cos(angle), y by distance times sin(angle).",
+  "Publish /odom (position, direction, speeds) and the TF link odom to base_link.",
+  "The service /servebot/reset_odom sets everything back to 0, 0 without a restart."],
+ io:{i:["/servebot/ticks","/servebot/yaw"],o:["/odom  (nav_msgs/Odometry)","TF  odom to base_link","service  /servebot/reset_odom"]},
+ nums:[["Ticks per metre","162 (left 166, right 158)"],["Wheel distance","0.53 m"],["Checked on the floor","tape 104 cm, ROS 105.5 cm (about 1.5% error)"],["Full circle by command","gyro 364 degrees (about 1% error)"],["In the maths test","1 m straight gives x = 1.000"]],
+ prob:[["/odom suddenly gone","This terminal was stopped with Ctrl+C","Start it again and do not press Ctrl+C in terminal 2."],
+  ["x went to -0.46 after pushing the robot back by hand","Odometry counts the wheels turning, also when a hand pushes","Push the robot back, then reset with the service."],
+  ["Tape measure and ROS disagreed by a lot","The robot tilts, and the right wheel covers about 5% more floor per tick","Measure beside the same wheel. We use the average, 162."],
+  ["Turning by hand gave wrong angles","The Arduino ignores the gyro when it thinks it is parked","Test turns by command, not by hand."]],
+ run:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_odom.py --ros-args -p ticks_per_meter:=162.0 -p wheel_distance:=0.53",
+ note:"Terminal 2. The maths is a separate class (OdomMath), so it was tested without ROS."},
+
+{g:"ROS programs (the real ones)",id:"cmdvel",name:"servebot_cmdvel.py",st:"ok",stt:"works, used with Nav2",
+ idea:"Converts Nav2's speed commands (metres per second and radians per second) into wheel speeds for the Arduino's V command.",
+ why:"Nav2 does not know our robot. It only says 'drive 0.3 m/s forward and turn 0.2 rad/s'. Our Arduino wants a speed per wheel. This is the small adapter between them.",
+ how:[
+  "Listen to /cmd_vel (a Twist message: linear.x in m/s, angular.z in rad/s, left turn = plus).",
+  "Limit the speed to 0.6 m/s.",
+  "Left wheel = v minus w times 0.53 divided by 2. Right wheel = v plus the same. Multiply by 162 to get ticks per second.",
+  "Ten times a second, send V left right on /servebot/cmd.",
+  "If /cmd_vel is quiet for 0.4 s, send S. On exit, send S."],
+ io:{i:["/cmd_vel  (geometry_msgs/Twist)"],o:["/servebot/cmd  (String) like V 49 49"]},
+ nums:[["0.3 m/s straight","V 49 49"],["Spin left at 1 rad/s","V -43 43"],["Slowest wheel","40 ticks/s (about 0.25 m/s), so the slowest spin is about 0.9 rad/s"],["Quiet timeout","0.4 s"]],
+ prob:[["Wheel speeds under 40 do not work","A running wheel cannot go slower than the Arduino's minimum","Nav2's minimum speeds will be set to match when we configure it."],
+  ["I first described the curve and turn tests the wrong way round","V 45 70 curves LEFT (right wheel faster). V -40 40 turns LEFT","Corrected. The code was right."]],
+ run:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_cmdvel.py",
+ note:"Test: ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist \"{linear: {x: 0.3}}\""},
+
+{g:"Test and helper programs",id:"keyboard",name:"servebot_keyboard.py",st:"ok",stt:"helper tool",
+ idea:"Drive the robot with the keyboard: hold a key to move, let go and it stops.",
+ why:"We needed a safe way to drive by hand while drawing the map, and to test the robot before any automatic driving existed.",
+ how:[
+  "Put the terminal in raw mode so single key presses are read at once.",
+  "A terminal cannot see a key being released. But while you HOLD a key, the terminal repeats it. So: as long as keys keep arriving, send the command 10 times a second.",
+  "If no key arrives for the hold time (0.7 s, or 0.35 s with faster key repeat), send S.",
+  "Before a move from standstill, send H so the gyro holds the line you are pointing at.",
+  "Keys: w or up = forward, s or down = backward, a or left = turn left, d or right = turn right, + and - = speed, space or x = stop, q = quit (stops first)."],
+ io:{i:["Your keyboard"],o:["/servebot/cmd  F 60, B 60, L 40, R 40, S, H"]},
+ nums:[["Forward/back speed","60 ticks/s (40 to 200)"],["Turn speed","40 (max 80)"],["Hold time","0.7 s default, we use 0.35"],["Send rate","every 0.1 s"]],
+ prob:[["Big delay between releasing the key and stopping","The first key repeat takes about 0.5 s, so the hold time must be longer than that","Faster key repeat: gsettings set org.gnome.desktop.peripherals.keyboard delay 200, and repeat-interval 30. Then --hold 0.35."],
+  ["Turning is too fast to control (about 53 degrees/s)","40 ticks/s is the slowest the wheels turn smoothly","Accepted. Nav2 will do the turning."],
+  ["Robot curved","Distance sync fought the gyro (see the Arduino file)","H before each start, sync off."]],
+ run:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_keyboard.py --speed 60 --turn 40 --hold 0.35",
+ note:"Terminal 8. Keep a hand near the power."},
+
+{g:"Test and helper programs",id:"testfwd",name:"servebot_test_forward.py",st:"later",stt:"test",
+ idea:"Drive forward for a few seconds, stop, and print how far it really went.",
+ why:"To measure ticks per metre and to check that the robot goes straight, before any other program existed.",
+ how:[
+  "Wait until the bridge sends ticks, yaw and state.",
+  "Send H, then repeat F <speed> 10 times a second for the chosen seconds.",
+  "Send S and wait until the state is 0 (stopped).",
+  "Print the ticks moved per wheel, the distance (using 162 ticks per metre), and the turn from the ticks and from the gyro."],
+ io:{i:["/servebot/ticks, /servebot/yaw, /servebot/state"],o:["/servebot/cmd"]},
+ nums:[["Default run","2 s at speed 60"],["Space needed","about 1.5 m"]],
+ prob:[["Result looked curved: gyro turn 6.4 degrees but wheels about 1","Distance sync pulled against the gyro","Fixed in the Arduino file. Later runs: 0.8 to 1.4 degrees."]],
+ run:"python3 servebot_test_forward.py --seconds 2 --speed 60",
+ note:"Goes to testing/movement/ in the tidy version."},
+
+{g:"Test and helper programs",id:"turn",name:"servebot_turn.py",st:"later",stt:"experiment",
+ idea:"Turn by an angle, for example 90 degrees left, using the gyro.",
+ why:"We wanted to see whether exact turns were possible without Nav2.",
+ how:[
+  "Wait for a number on /servebot/turn_by (degrees, left = plus).",
+  "Send L 40 or R 40 ten times a second while turning.",
+  "Send S early, about 30 degrees before the goal, because the robot keeps rolling after S.",
+  "After each turn, measure how far it really rolled and adjust the early-stop angle by itself (autotune).",
+  "Publish /servebot/turn_done when finished."],
+ io:{i:["/servebot/turn_by (Float32)","/servebot/yaw, /servebot/state"],o:["/servebot/cmd","/servebot/turn_done (Bool)"]},
+ nums:[["Stop early (start)","30 degrees (limit 1 to 60)"],["Our four test turns","errors +21.7, +4.0, -2.9, -13.5 degrees"],["Rolled on after S","49, 41.5, 37.5, 23.6 degrees"]],
+ prob:[["About 15 degrees of error even with autotune","The robot rolls on by a different amount every time","We stopped here. Nav2 corrects the heading all the time, so exact open-loop turns are not needed."]],
+ run:"python3 servebot_turn.py\nros2 topic pub --once /servebot/turn_by std_msgs/msg/Float32 \"{data: 90.0}\"",
+ note:"A good lesson: when something is too inaccurate, change the method, not only the numbers."},
+
+{g:"Settings files",id:"slamy",name:"servebot_slam.yaml",st:"ok",stt:"used",
+ idea:"The settings for slam_toolbox, the program that drew our map.",
+ why:"slam_toolbox has many settings. We started from its default file and changed only what our robot needs.",
+ how:["Copy of /opt/ros/jazzy/share/slam_toolbox/config/mapper_params_online_async.yaml.","base_frame set to base_link (our robot frame name).","minimum_travel_distance 0.2 m and minimum_travel_heading 0.2 rad: add a new scan to the map only after the robot moved this much.","max_laser_range 12 m (the A1 sees about 12 m).","map_update_interval 2 s: redraw the map every 2 seconds."],
+ io:{i:["/scan, TF odom to base_link"],o:["/map, TF map to odom (while drawing)"]},
+ nums:[["Map size","226 x 214 cells, 5 cm each, about 11.3 x 10.7 m"],["Saved as","maps/room1.pgm and room1.yaml"]],
+ prob:[["Loop closed well, walls single lines","This means the settings fit","Nothing to fix. Redraw the map only when the room changes a lot."]],
+ run:"ros2 launch slam_toolbox online_async_launch.py slam_params_file:=$HOME/servebot_ws/servebot_slam.yaml use_sim_time:=false\nros2 run nav2_map_server map_saver_cli -f $HOME/servebot_ws/maps/room1",
+ note:"The first command draws the map while you drive (terminals 1 to 5 running). The second saves it."},
+
+{g:"Settings files",id:"nav2y",name:"servebot_nav2.yaml",st:"ok",stt:"AMCL part used",
+ idea:"The settings for Nav2. So far only the localization (AMCL) part is used.",
+ why:"Nav2 needs one big settings file. We copied the default and made it fit our frame names.",
+ how:["Copy of /opt/ros/jazzy/share/nav2_bringup/params/nav2_params.yaml.","One change with sed: every base_footprint became base_link.","AMCL: global_frame map, odom_frame odom, base_frame base_link, robot model DifferentialMotionModel, scan topic scan.","Everything else (planner, controller, costmaps, behaviors) is still the default. We set those together with your friend."],
+ io:{i:["/scan, /odom, /map"],o:["TF map to odom, /amcl_pose"]},
+ nums:[["Used by","terminal 6 (localization_launch.py)"]],
+ prob:[["Frame map not found in Foxglove","AMCL has no start position yet","Run terminal 7 or click a start pose."]],
+ run:"ros2 launch nav2_bringup localization_launch.py map:=$HOME/servebot_ws/maps/room1.yaml params_file:=$HOME/servebot_ws/servebot_nav2.yaml use_sim_time:=false",
+ note:"Goes to config/ in the tidy version."},
+
+{g:"Voice and camera (earlier sessions)",id:"intent",name:"intent_test.py",st:"later",stt:"test",
+ idea:"Sends a sentence to the local language model and asks for exactly one JSON command.",
+ why:"To turn free speech like 'bring this to table three' into something a program can use.",
+ how:["A system message tells the model: you control a waiter robot, answer with ONE JSON command.","Allowed answers: {\"action\":\"go_to_table\",\"table\":N}, {\"action\":\"stop\"}, {\"action\":\"go_home\"}.","The script sends the sentence to the local Ollama server (plain HTTP with urllib) and prints the answer."],
+ io:{i:["A sentence"],o:["A JSON command"]},nums:[["Model","Qwen2.5 1.5B on Ollama (switched off for now)"]],
+ prob:[["Model may guess","Small models invent answers","Later: stop words handled by a rule, check that a table number is really in the sentence, better examples in the prompt."]],
+ run:"python3 intent_test.py",note:"Written in an earlier session. I only checked the first lines."},
+
+{g:"Voice and camera (earlier sessions)",id:"stt",name:"stt_test.py  live_stt.py  live_demo.py",st:"later",stt:"tests",
+ idea:"Three tests of speech to text with Whisper: from a recorded file, live for 5 seconds, and live until you stop talking.",
+ why:"To check that the microphone and the small model (faster-whisper tiny.en) are accurate and fast enough on the Pi.",
+ how:["stt_test.py reads test_mic.wav (the I2S microphone records two channels in 32 bit; the script keeps one and makes the volume even) and transcribes it.","live_stt.py reads the microphone in 0.2 s pieces for 5 seconds and transcribes.","live_demo.py does the same, but ends a sentence after 1 s of quiet (or 15 s at most).","All use WhisperModel tiny.en on the CPU, int8, 4 threads."],
+ io:{i:["Microphone (INMP441)"],o:["Text"]},nums:[["End of sentence","1.0 s quiet"],["Longest sentence","15 s"]],
+ prob:[["Libraries are not in the normal Python","They live in a virtual environment","source ~/voice_env/bin/activate first."]],
+ run:"source ~/voice_env/bin/activate\npython3 live_demo.py",note:"Written in an earlier session. I only checked the first lines."},
+
+{g:"Voice and camera (earlier sessions)",id:"qr",name:"qr_reader.py  readout.py  make_qr.py",st:"later",stt:"tests and helper",
+ idea:"Camera helpers: read QR codes, print depth and detections, and create the QR pictures for the tables.",
+ why:"QR codes can tell the robot which table it has reached. Depth is for seeing obstacles the lidar misses.",
+ how:["qr_reader.py: a ROS node. It takes the camera image, decodes QR codes with OpenCV, and reports the text (for example table_3).","readout.py: a ROS node that prints depth and 3D detection messages from the OAK-D camera.","make_qr.py: makes the pictures table_1, table_2 and table_3 as PNG files in /home/yahyaahmad/qr_codes/."],
+ io:{i:["Camera topics (needs the camera driver running)"],o:["Text printed, PNG files"]},nums:[["QR texts","table_1, table_2, table_3"]],
+ prob:[["Where to put QR codes (stand, wall, table edge)","Camera height and table height differ in each restaurant","Decide later with your supervisor."]],
+ run:"source ~/voice_env/bin/activate\npython3 make_qr.py",note:"Written in an earlier session. I only checked the first lines."}
+];
+(function(){
+  var list=document.getElementById("codelist"),det=document.getElementById("codedetail"),btns=[];
+  function sect(label,node){det.appendChild(el("h4",{text:label}));det.appendChild(node)}
+  function ul(tag,items){var u=el(tag);items.forEach(function(t){u.appendChild(el("li",{text:t}))});return u}
+  function show(i){
+    var c=CODE[i];btns.forEach(function(b,j){b.classList.toggle("sel",i===j)});det.textContent="";
+    det.appendChild(el("h3",{},[el("span",{text:c.name}),el("span",{class:"pill "+c.st,text:c.stt})]));
+    det.appendChild(el("div",{class:"idea",text:c.idea}));
+    det.appendChild(el("h4",{text:"Why it exists"}));det.appendChild(el("p",{text:c.why}));
+    if(c.credit)det.appendChild(el("p",{style:"color:var(--muted)",text:c.credit}));
+    sect("How it works, step by step",ul("ol",c.how));
+    if(c.cmds){var t=el("table",{class:"cmdt"});c.cmds.forEach(function(r){t.appendChild(el("tr",{},[el("td",{text:r[0]}),el("td",{text:r[1]})]))});sect("Commands it understands",t)}
+    var io=el("div",{class:"io"},[el("div",{},[el("b",{text:"Listens to"})].concat(c.io.i.map(function(x){return el("code",{text:x})}))),el("div",{},[el("b",{text:"Sends"})].concat(c.io.o.map(function(x){return el("code",{text:x})})))]);
+    sect("Inputs and outputs",io);
+    sect("Numbers inside",el("div",{class:"nums"},c.nums.map(function(n){return el("div",{},[document.createTextNode(n[0]),el("b",{text:n[1]})])})));
+    if(c.changes)sect("What we changed from your friend's file",ul("ul",c.changes));
+    sect("Problems we hit",el("div",{class:"prob"},c.prob.map(function(p){return el("div",{},[el("b",{text:p[0]}),el("span",{text:"Why: "+p[1]}),el("em",{text:"Fix: "+p[2]})])})));
+    var pre=el("pre",{class:"cmd",id:"codepre",text:c.run});
+    det.appendChild(el("h4",{text:"Run it"}));det.appendChild(pre);
+    det.appendChild(el("button",{class:"copy",type:"button","data-copy-id":"codepre",text:"Copy"}));
+    if(c.note)det.appendChild(el("p",{style:"margin-top:10px;color:var(--muted);font-size:14px",text:c.note}));
+  }
+  var last="";
+  CODE.forEach(function(c,i){
+    if(c.g!==last){list.appendChild(el("h4",{text:c.g}));last=c.g}
+    var b=el("button",{type:"button",text:c.name});b.addEventListener("click",function(){show(i)});list.appendChild(b);btns.push(b);
+  });
+  show(0);
+})();
+
+/* ---------- 9. words ---------- */
+var WORDS=[
+{g:"Terminal and Linux",w:[
+ ["terminal / shell","The window where you type commands. We use several at once, one per program."],
+ ["cd folder","Go into a folder. cd ~/servebot_ws goes to the project."],
+ ["ls","List the files in a folder. ls -d ~/*/bin/activate lists only the matching names. In ls src/*/* the stars mean 'anything'."],
+ ["cat file","Print a whole file on the screen."],
+ ["head -n 40","Show only the first 40 lines. cat file | head -40 means: print the file, but keep only the first 40 lines."],
+ ["| (pipe)","Sends the output of one command into the next one."],
+ ["grep text file","Search a file and show only the lines that contain the text. grep slam.yaml mapping.launch.py found who uses slam.yaml."],
+ ["diff a b","Show the lines that differ between two files. A line starting with < is only in the first file, > only in the second."],
+ ["sed -i","Change text inside a file by a rule, without opening it. We used it to rename base_footprint to base_link."],
+ ["source file","Run a file inside THIS terminal, so its settings stay. source install/setup.bash tells the terminal where our ROS programs are."],
+ ["~  and  $HOME","Short names for your home folder, /home/yahyaahmad."],
+ ["Ctrl+C","Stop the program running in this terminal."],
+ ["sudo","Run a command as administrator. It asks for the password."],
+ ["apt","Installs system software, for example ROS packages: sudo apt install ros-jazzy-nav2-bringup."],
+ ["pip","Installs Python libraries. pip list shows what is installed."],
+ ["python3 -c \"...\"","Run one line of Python. We used it to test whether a library can be imported."],
+ ["nano file","A simple text editor inside the terminal. Ctrl+O saves, Ctrl+X leaves."],
+ ["mkdir","Make a new folder. mkdir -p makes the whole path."],
+ ["scp","Copy a file from your PC to the Pi over the network."],
+ ["hostname -I","Shows the Pi's IP address (used in the Foxglove link)."],
+ ["git add / commit / push","Save your changes: add picks the files, commit saves a snapshot with a message, push sends it to GitHub. git mv moves a file and remembers it."]]},
+{g:"Python and ROS packages",w:[
+ ["import / module","Python loads a library with import. ModuleNotFoundError means 'this Python does not have that library'."],
+ ["virtual environment (venv)","A private Python folder with its own libraries. Ours is ~/voice_env, with the voice libraries. source ~/voice_env/bin/activate switches it on (the line then starts with (voice_env)). deactivate switches it off. Why: voice libraries and ROS's Python should not disturb each other. See the card 'Python environments' above."],
+ ["workspace (servebot_ws)","The folder that holds src/ with all packages. colcon builds the whole workspace."],
+ ["colcon build","Prepares our packages so ROS can find them. It creates build/, install/ and log/. You need it after changing a package in src/, but not for loose scripts."],
+ ["package","A folder in src/ that ROS knows as one unit, for example servebot_base."],
+ ["package.xml","The ID card of a package: its name and what it needs."],
+ ["setup.py / setup.cfg","Tell Python how to install the package and which programs it offers."],
+ ["__init__.py","An empty file that marks a folder as a Python package. Most of our packages have only this, so they are empty."],
+ ["__pycache__","Python's saved, compiled copies of files. Ignore it."],
+ ["test_flake8.py, test_pep257.py","Automatic style checks made by the package template. We do not use them."],
+ ["launch file","A Python file that starts several programs with settings in one command. Example: mapping.launch.py. Later one launch file replaces terminals 1 to 6."],
+ ["YAML (.yaml)","A settings file: one setting per line as name: value. servebot_nav2.yaml is one. See the card 'YAML files in 2 minutes' above."],
+ ["URDF / xacro","A file that describes the robot's shape (size, wheels, lidar position). servebot_description is meant for it."],
+ ["fake / simulated base","A stand-in program that pretends to be the motors. mapping.launch.py has one (base_node.py with simulated: True) from before the real motors worked."],
+ ["LICENSE","The legal text about reusing the code. Every package template has one."]]},
+{g:"ROS ideas",w:[
+ ["node","One running program in ROS."],
+ ["topic","A named channel. A node publishes messages on it, others subscribe. Example: /scan."],
+ ["message","One piece of data on a topic. The type says what it holds: String, Float32, Twist, Odometry."],
+ ["publisher / subscriber","The one that sends on a topic / the one that listens."],
+ ["service","Ask and answer, once. ros2 service call /servebot/reset_odom std_srvs/srv/Empty asks odometry to reset."],
+ ["parameter","A setting you give a program when it starts: --ros-args -p ticks_per_meter:=162.0."],
+ ["TF / frame","A coordinate system and the link between two of them. map to odom to base_link to laser."],
+ ["map, odom, base_link, laser","map = the room. odom = where the robot started today. base_link = the middle of the robot. laser = the lidar."],
+ ["pose","Position plus direction, for example x 2.0, y 1.0, facing left."],
+ ["yaw","The turn angle on the floor (left and right). Pitch and roll are tilts."],
+ ["Twist","A message with a forward speed (linear.x, m/s) and a turn speed (angular.z, rad/s). It is what /cmd_vel carries."],
+ ["/scan  /odom  /map  /cmd_vel  /amcl_pose","Lidar distances / odometry / the map picture / speed commands for the robot / the robot's position on the map."],
+ ["lifecycle node","A node that must be configured and then activated before it works. The lifecycle manager does that for map_server and AMCL (you saw 'Managed nodes are active')."],
+ ["ros2 topic echo / hz / pub / list","Print a topic / measure how often it arrives / send a message by hand / list all topics."],
+ ["ros2 launch / run","Start a launch file / start one program."],
+ ["Foxglove, websocket","A viewer, and the network connection (port 8765) it uses to read topics from the Pi."]]},
+{g:"Hardware and control",w:[
+ ["tick","One pulse counted by a Hall sensor. 162 ticks = 1 metre of wheel travel."],
+ ["Hall sensor","A small sensor inside the hub motor that gives pulses as the wheel turns. Three per motor give direction too."],
+ ["DAC (MCP4725)","A chip that turns a number (0 to 4095) into a voltage. That voltage is the throttle of the motor controller."],
+ ["I2C","A two-wire connection the Arduino uses to talk to the DAC chips and the gyro. The left DAC uses a software version on A0/A1."],
+ ["relay","An electric switch. Ours swap two motor phases to make a wheel go backward. They must only switch when the wheel is still."],
+ ["MPU / gyro / IMU","The GY-91 board. Its gyro measures how fast the robot turns. Adding that up gives the direction (yaw)."],
+ ["PI / PID","A controller that keeps a value on target. P reacts to the error now, I to the error over time, D to how fast it changes. One PI per wheel for speed, one PID for heading."],
+ ["feed-forward","A first guess of the right throttle for a speed, so the controller only corrects small errors."],
+ ["soft start","Raising the throttle slowly until the wheel just moves, so there is no push."],
+ ["EEPROM","Memory that keeps its values when the power is off. The Arduino saves learned values there."],
+ ["watchdog","A timer that resets the Arduino if the program hangs."],
+ ["serial port, baud rate","The USB connection to the Arduino and its speed (115200 symbols per second)."],
+ ["/dev/serial/by-id/...","A permanent name for a USB device. ttyUSB0 can change between starts, this name does not."],
+ ["pivot turn","Turning on the spot: one wheel forward, the other backward."],
+ ["odometry / dead reckoning","Working out position from your own movement (ticks and gyro). It drifts over time."],
+ ["SLAM / localization / AMCL / Nav2","See section 4."],
+ ["costmap","A grid that says how unsafe each cell is. Nav2 plans paths through safe cells."],
+ ["footprint","The robot's outline on the floor (53 to 54 cm wide). Nav2 uses it so the robot does not squeeze through gaps that are too small."],
+ ["particle","One guess in AMCL: a possible position and direction."]]}
+];
+(function(){
+  var root=document.getElementById("wordgrid");
+  WORDS.forEach(function(gr){
+    var items=el("div",{class:"items"});
+    gr.w.forEach(function(w){items.appendChild(el("div",{class:"w"},[el("b",{text:w[0]}),el("p",{text:w[1]})]))});
+    root.appendChild(el("div",{class:"wg"},[el("h3",{text:gr.g}),items]));
+  });
+  document.getElementById("wq").addEventListener("input",function(e){
+    var q=e.target.value.trim().toLowerCase();
+    root.querySelectorAll(".wg").forEach(function(g){var any=false;g.querySelectorAll(".w").forEach(function(w){var m=!q||w.textContent.toLowerCase().indexOf(q)>=0;w.classList.toggle("hide",!m);if(m)any=true});g.classList.toggle("hide",!any)});
+  });
+})();
+
+/* ---------- 10. what we did ---------- */
+var TIMELINE=[
+ {t:"Dec 7 to 8",h:"Setting up the Pi, lidar, microphone and camera",items:["Pi 5 with Ubuntu 24.04 and ROS 2 Jazzy, edited from your PC with VS Code Remote-SSH","Slamtec lidar driver built in src/ (sllidar_ros2)","Microphone wired and tested; Whisper tiny.en chosen for speech to text; the local model for commands installed but switched off","QR reading works with the OAK-D color camera; the project runs on OAK-D color + depth","Project folders created in GitHub (private repo Ahmad-S20/servebot_ws)"]},
+ {t:"Dec 9",h:"Movement hardware and first measurements",items:["Your friend's motor system arrives: two hub motors, e-bike controllers, relays to swap phases, an Arduino Uno","Your friend's early sketch already drove the robot well on the floor, forward and backward","Measured the distance between the wheels (53 cm) and the first ticks per metre","Agreed order: measurements, motor code, ROS bridge, ROS test, keyboard drive, odometry, then the lidar map"]},
+ {t:"Dec 10, firmware and ROS",h:"ROS can drive and measure",items:["Your friend's FINAL v15 firmware arrives and we adopt it; a start-value finder sketch measures the throttle number at which each wheel starts, in both directions","Arduino: 115200 baud, safe stop after 0.5 s, the T line with ticks and gyro","servebot_bridge.py: Arduino text to ROS topics and back","servebot_test_forward.py: first driving tests; the curve was found and fixed (distance sync off, H before starting)","servebot_keyboard.py: driving by hand","servebot_odom.py: position from ticks and gyro, checked on the floor (about 1.5% error)","Foxglove: first view of robot frames"]},
+ {t:"Dec 10, lidar and map",h:"Lidar, map, turning experiment",items:["Lidar measured on the robot and added with a static TF; direction check passed","slam_toolbox: drove a loop with the keyboard, loop closed, saved maps/room1","servebot_turn.py: open-loop turn by angle, about 15 degrees accuracy, so we stopped and chose Nav2","Decision: Nav2 for going to tables; the OAK-D depth will show low obstacles"]},
+ {t:"Dec 10, evening",h:"Ready for Nav2",items:["Arduino V left right wheel-speed command","servebot_cmdvel.py: /cmd_vel to V","Nav2 installed; AMCL localization on room1 works, also from a random start with global localization","This guide, and the file map of the project"]},
+ {t:"Next",h:"Nav2, tables, camera",items:["Nav2 settings with your friend","Table positions, camera obstacles, voice and mission connection","Safety, tidy-up, one launch file"]}
+];
+var PROBS=[
+ ["Typed 0 1","The command is the letter O","Use O 1. The bridge sends it by itself now."],
+ ["Bridge ran but the robot did not answer","The Arduino still had the start-value-finder sketch","Upload servebot_v15_ros.ino"],
+ ["Commands pasted into the terminal came out garbled","Long lines pasted with typos","We gave clean command blocks"],
+ ["/odom is not published","The odometry terminal was stopped with Ctrl+C","Start it again. Never Ctrl+C in terminals 1 to 6."],
+ ["rplidar_ros package not found","Our lidar driver is called sllidar_ros2","ros2 launch sllidar_ros2 sllidar_a1_launch.py ..."],
+ ["Robot curved left","Distance sync fought the gyro","Sync off for F and B, H before start"],
+ ["Large git diff on the Arduino file","The friend's file has Windows line ends (CRLF)","Compare with tr -d '\\r'"],
+ ["Pi shut down by mistake","Power cut, terminals gone","ROS added to ~/.bashrc, all commands saved in the guide"],
+ ["Turns too fast and not exact","Slowest turn is 53 degrees/s; the robot rolls on after S","Moved on to Nav2"],
+ ["Odom showed -0.46 m after pushing by hand","Odometry counts wheel movement from hand pushing too","Reset with the service after moving by hand"],
+ ["Tape measure disagreed with ROS","Robot tilts; right wheel gives more floor per tick","Measure beside the same wheel; use 162 average"],
+ ["Frame 'map' not found in Foxglove","AMCL had no start position","Terminal 7 or click a start pose"],
+ ["Nav2 packages missing","Only nav2_map_server was installed","sudo apt install ros-jazzy-nav2-bringup"],
+ ["python3: can't open file servebot_cmdvel.py","The file was not copied to the Pi yet","scp it, or paste it with nano"]
+];
+var DECS=[
+ "Use your friend's v15 firmware and add ROS to it (instead of our own firmware), with safety built in.",
+ "Go step by step: discuss and agree on each step before building it.",
+ "Foxglove for viewing, not RViz.",
+ "Nav2 for driving to tables. Simple turn-then-drive stays as the backup.",
+ "The OAK-D camera will show low obstacles to Nav2, because the lidar is at 106 cm.",
+ "Voice: English first, Arabic later. Whisper tiny.en. The local model stays off until the whole robot is put together.",
+ "Initial pose automatic and AMCL tuning: later.",
+ "Lidar height: change --z after Saturday's hole (about 1.04 m)."
+];
+var NUMS=[
+ ["Ticks per metre","162 (left 166, right 158)","Measured Dec 9 to 10"],
+ ["Wheel distance","0.53 m","Measured"],
+ ["Robot width","53 to 54 cm","Measured"],
+ ["Lidar position","11 cm behind the axle, centred, 1.065 m high (about 1.04 m after Saturday)","Measured"],
+ ["Map room1","226 x 214 cells at 5 cm = about 11.3 x 10.7 m","slam_toolbox"],
+ ["Serial","115200 baud, T line every 50 ms (20 Hz)","Arduino file"],
+ ["Safe stop","0.5 s without a command","Arduino file"],
+ ["Wheel speed","40 to 200 ticks/s (V: up to 100)","Arduino file"],
+ ["Slowest turn","about 53 degrees/s (40 ticks/s)","Measured"],
+ ["Foxglove","ws://192.168.1.129:8765 (can change)","foxglove_bridge"],
+ ["Odometry error","about 1.5% distance, 1% turning","Floor tests"]
+];
+(function(){
+  var tl=document.getElementById("tl");
+  TIMELINE.forEach(function(s){
+    var u=el("ul");s.items.forEach(function(x){u.appendChild(el("li",{text:x}))});
+    tl.appendChild(el("div",{},[el("div",{class:"when",text:s.t}),el("h3",{text:s.h}),u]));
+  });
+  var tb=document.querySelector("#probtbl tbody");
+  PROBS.forEach(function(r){tb.appendChild(el("tr",{},r.map(function(x){return el("td",{text:x})})))});
+  var d=document.getElementById("decs");DECS.forEach(function(x){d.appendChild(el("li",{text:x}))});
+  var nb=document.querySelector("#numtbl tbody");
+  NUMS.forEach(function(r){nb.appendChild(el("tr",{},r.map(function(x){return el("td",{text:x})})))});
+})();
+
+</script>
+</body>
+</html>

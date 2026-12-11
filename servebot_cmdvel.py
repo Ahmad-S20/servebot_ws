@@ -12,12 +12,23 @@ from geometry_msgs.msg import Twist
 from std_msgs.msg import String
 
 
-def twist_to_wheels(v, w, wheel_distance, ticks_per_meter, max_linear):
-    """m/s, rad/s -> (left, right) in ticks/s. Left turn (w > 0) = right wheel faster."""
+def twist_to_wheels(v, w, wheel_distance, ticks_per_meter, max_linear, min_wheel=40.0, dead_band=3.0):
+    """m/s, rad/s -> (left, right) in ticks/s. Left turn (w > 0) = right wheel faster.
+
+    The wheels cannot turn slower than min_wheel (40 ticks/s). If Nav2 asks for a movement that is
+    slower (but not practically zero), the whole command is scaled up so the faster wheel runs at
+    min_wheel. The direction and the curve stay the same. Below dead_band it is treated as stop.
+    """
     v = max(-max_linear, min(max_linear, v))
-    vl = v - w * wheel_distance / 2.0
-    vr = v + w * wheel_distance / 2.0
-    return vl * ticks_per_meter, vr * ticks_per_meter
+    vl = (v - w * wheel_distance / 2.0) * ticks_per_meter
+    vr = (v + w * wheel_distance / 2.0) * ticks_per_meter
+    m = max(abs(vl), abs(vr))
+    if m < dead_band:
+        return 0.0, 0.0
+    if m < min_wheel:
+        k = min_wheel / m
+        vl, vr = vl * k, vr * k
+    return vl, vr
 
 
 class CmdVel(Node):
@@ -68,9 +79,12 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        node.send("S")
+        try:
+            node.send("S")          # may fail if ROS is already shutting down; the Arduino stops by itself
+        except Exception:
+            pass
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":

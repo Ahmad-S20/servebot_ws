@@ -37,7 +37,7 @@ nav.menu a:hover{color:var(--ink);border-bottom-color:var(--accent)}
 </style>
 <header class="top">
   <h1>ServeBot field guide</h1>
-  <p class="sub">What every part of the project is, what we did, and why. Written for the state of the robot on December 10, 2026. Click the boxes, files and terms. Nothing here changes the robot.</p>
+  <p class="sub">What every part of the project is, what we did, and why. Updated on December 11, 2026: the first Nav2 drive works. Click the boxes, files and terms. Nothing here changes the robot.</p>
   <div class="how">
     <span><b>solid</b> = works today</span>
     <span><b>dashed</b> = planned, not built yet</span>
@@ -111,7 +111,7 @@ pre.cmd{background:var(--code);border:1px solid var(--line);border-radius:8px;pa
 <!-- nodes: x = 24, 244, 464, 684  w=148 h=58 -->
 <g class="node" data-id="keyboard" tabindex="0" role="button" aria-label="Keyboard"><rect x="24" y="30" width="148" height="58" rx="8"/><text class="t1" x="98" y="54" text-anchor="middle">Keyboard</text><text class="t2" x="98" y="72" text-anchor="middle">servebot_keyboard.py</text></g>
 <g class="node" data-id="cmdvel" tabindex="0" role="button" aria-label="cmd_vel to V"><rect x="244" y="30" width="148" height="58" rx="8"/><text class="t1" x="318" y="54" text-anchor="middle">cmd_vel to V</text><text class="t2" x="318" y="72" text-anchor="middle">servebot_cmdvel.py</text></g>
-<g class="node later" data-id="nav2" tabindex="0" role="button" aria-label="Nav2"><rect x="464" y="30" width="148" height="58" rx="8"/><text class="t1" x="538" y="54" text-anchor="middle">Nav2</text><text class="t2" x="538" y="72" text-anchor="middle">plans + drives (later)</text></g>
+<g class="node" data-id="nav2" tabindex="0" role="button" aria-label="Nav2"><rect x="464" y="30" width="148" height="58" rx="8"/><text class="t1" x="538" y="54" text-anchor="middle">Nav2</text><text class="t2" x="538" y="72" text-anchor="middle">plans + drives</text></g>
 <g class="node later" data-id="mission" tabindex="0" role="button" aria-label="Voice and mission"><rect x="684" y="30" width="148" height="58" rx="8"/><text class="t1" x="758" y="54" text-anchor="middle">Voice + mission</text><text class="t2" x="758" y="72" text-anchor="middle">"table 3" (later)</text></g>
 
 <g class="node" data-id="bridge" tabindex="0" role="button" aria-label="Bridge"><rect x="24" y="170" width="148" height="58" rx="8"/><text class="t1" x="98" y="194" text-anchor="middle">Bridge</text><text class="t2" x="98" y="212" text-anchor="middle">servebot_bridge.py</text></g>
@@ -216,7 +216,7 @@ git commit -m "move test scripts into testing/"</pre>
 <div class="tgrid" id="tgrid"></div>
 <div class="rules">
   <div class="card"><h3>What does <code>source install/setup.bash</code> do?</h3><p>It tells this terminal where our ROS programs and settings are. Without it, a command like <code>ros2 launch</code> says "package not found". Every new terminal needs it. We added the ROS part to <code>~/.bashrc</code>, so ROS itself is always known.</p></div>
-  <div class="card"><h3>Ctrl+C rules</h3><p>Never press Ctrl+C in terminals 1 to 6 while the robot is working. It kills that program and the others stop making sense. Terminal 8 (keyboard): press <code>q</code> to quit, it stops the robot first.</p></div>
+  <div class="card"><h3>Ctrl+C rules</h3><p>Never press Ctrl+C in terminals 1 to 6 while the robot is working. It kills that program and the others stop making sense. Terminal 8 (keyboard): press <code>q</code> to quit, it stops the robot first. Terminals 7 to 10 are safe to close and restart. Ctrl+C in terminal 10 stops the robot.</p></div>
   <div class="card"><h3>Before you switch the Pi off</h3><p>Stop the robot, then run <code>sudo shutdown now</code>. Cutting power can damage the SD card.</p></div>
 </div>
 </section>
@@ -299,7 +299,7 @@ git commit -m "move test scripts into testing/"</pre>
     <p class="did"><b>What we did:</b> Nav2's <code>nav2_amcl</code> with our <code>servebot_nav2.yaml</code> (frame names set to <code>base_link</code>). The first start is the "spread guesses everywhere" button above. In ROS it is the command <code>/reinitialize_global_localization</code> (Terminal 7). Clicking a start pose in Foxglove is the shortcut.</p></div></article>
 
   <article class="card term" id="t-nav"><div class="n">6</div><div>
-    <h3>Navigation, Nav2 <span class="pill later">next</span></h3>
+    <h3>Navigation, Nav2 <span class="pill ok">first drive works</span></h3>
     <p class="q">"Take me to table 3 and don't hit anything."</p>
     <p>Nav2 is a set of programs that work as a team. You give it a goal on the map. It plans a path, follows it, avoids new obstacles, and sends speed commands on <code>/cmd_vel</code>. It needs a working map, localization and odometry, so it comes last.</p>
 <style>
@@ -321,7 +321,54 @@ git commit -m "move test scripts into testing/"</pre>
       <path d="M223 130V72" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah2)" stroke-dasharray="5 4"/>
       <g class="nb"><rect x="8" y="204" width="744" height="34" rx="8"/><text x="380" y="226" text-anchor="middle">Lifecycle manager starts all of them in the right order. AMCL tells them where the robot is.</text></g>
     </svg></div>
-    <p class="did next"><b>Where we are:</b> all Nav2 packages are installed. We copied Nav2's default settings to <code>servebot_nav2.yaml</code> and only used the AMCL part so far. Planner, controller and costmap settings come next. We will decide them together with your friend.</p></div></article>
+    <p class="did"><b>Where we are (Dec 11):</b> Nav2 drives the robot to a goal you click in Foxglove. It uses the saved map and the lidar. This was the simplest test, and it is good for now. The real work comes next: obstacle avoidance and the camera.</p>
+    <div style="display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin-top:14px">
+      <div class="card"><h3>How to drive to a goal</h3><ol style="margin:0;padding-left:20px;display:grid;gap:5px;font-size:15px">
+        <li>Run terminals 1 to 6 (and 7 once). Run terminal 9 and wait for <code>Managed nodes are active</code>. Run terminal 10.</li>
+        <li>Put the robot where it knows itself (dots on the walls). Keep someone next to it with a hand on the motor switch.</li>
+        <li>In the Foxglove 3D panel, open the tool menu on the right edge and pick <b>Publish 2D pose (/goal_pose)</b>.</li>
+        <li>Click the spot, hold, and drag: the arrow shows the way the robot should face at the end.</li>
+        <li>Stop it: Ctrl+C in terminal 10.</li>
+      </ol><p style="font-size:14px;color:var(--muted);margin:8px 0 0">Pick goals at least 1 m from walls. Close to walls the robot can get stuck.</p></div>
+      <div class="card"><h3>The robot shape (a rectangle)</h3>
+        <table class="when"><thead><tr><th>Side</th><th>You measured</th><th>Given to Nav2</th></tr></thead><tbody>
+          <tr><td>Front</td><td>15 cm from the axle</td><td>+0.18 m</td></tr>
+          <tr><td>Back</td><td>45 cm from the axle</td><td>-0.48 m</td></tr>
+          <tr><td>Sides</td><td>54 cm wide</td><td>+0.30 m and -0.30 m</td></tr>
+        </tbody></table>
+        <p style="font-size:14.5px;margin:8px 0 0">The numbers are measured from the middle of the axle (<code>base_link</code>), with 3 cm extra margin. x is forward, y is left. The setting is <code>footprint: "[[0.18, 0.30], [0.18, -0.30], [-0.48, -0.30], [-0.48, 0.30]]"</code>, in both the local and the global costmap. Why not a circle: most of the robot is behind the axle, so a small circle hit the wall when the robot turned, and a big circle made it think it was stuck in the walls.</p></div>
+      <div class="card" style="overflow-x:auto"><h3>The values we set, and why</h3>
+        <table class="when"><thead><tr><th>Setting</th><th>Value</th><th>Why</th></tr></thead><tbody>
+          <tr><td>inflation_radius</td><td>0.8 m</td><td>A no-go band around walls, so paths keep away</td></tr>
+          <tr><td>Controller</td><td>Regulated Pure Pursuit</td><td>Simple and smooth for a two-wheel robot</td></tr>
+          <tr><td>desired speed</td><td>0.3 m/s</td><td>Slow is safe with a heavy robot</td></tr>
+          <tr><td>max speed</td><td>0.4 m/s</td><td>Smoother limits the top speed</td></tr>
+          <tr><td>min approach speed</td><td>0.25 m/s</td><td>The wheels cannot go slower than 40 ticks/s</td></tr>
+          <tr><td>turn in place</td><td>0.9 to 1.2 rad/s</td><td>Slowest turn the wheels can do</td></tr>
+          <tr><td>xy_goal_tolerance</td><td>0.15 m</td><td>Arrived when this close to the spot</td></tr>
+          <tr><td>yaw_goal_tolerance</td><td>0.5 rad (about 29 degrees)</td><td>Arrived when facing the dragged direction this well</td></tr>
+          <tr><td>obstacle_min_range</td><td>0.3 m</td><td>Ignore lidar points on the lidar mount</td></tr>
+          <tr><td>local costmap layer</td><td>obstacle_layer</td><td>The voxel layer only sees 0 to 0.8 m high; the lidar is at 1.06 m</td></tr>
+          <tr><td>progress check</td><td>10 s</td><td>No movement for 10 s: try the recovery behaviors</td></tr>
+        </tbody></table></div>
+      <div class="card"><h3>How it decides to go and to stop</h3><ul style="margin:0;padding-left:20px;display:grid;gap:5px;font-size:15px">
+        <li>The map shows the walls. The lidar adds new things like people. Both go into the costmaps.</li>
+        <li>The planner draws the whole path. The controller follows it, turning in place first if the goal is far to the side.</li>
+        <li>It slows near the goal and stops when it is inside the xy tolerance, then turns to the dragged direction.</li>
+        <li>Collision monitor: looks about 1.2 s ahead along the robot shape. If the lidar sees something there, it stops the robot.</li>
+        <li>The controller also checks the path for collisions.</li>
+        <li>If nothing moves for 10 s, Nav2 tries: clear the costmaps, spin, wait, back up.</li>
+        <li>Last line: the Arduino stops by itself after 0.5 s without commands.</li>
+      </ul></div>
+      <div class="card"><h3>To change later (good for now)</h3><ul style="margin:0;padding-left:20px;display:grid;gap:5px;font-size:15px">
+        <li>Goal tolerances and the final turn: tune for accuracy at tables.</li>
+        <li>Lidar min range 0.3 m: the front edge is only about 26 cm from the lidar, so something touching the front can be ignored. Test 0.15 m.</li>
+        <li>Recovery order: spin first can waste 10 s near walls. Try back up first.</li>
+        <li>Camera depth and ultrasonic as extra obstacle sources (the lidar only sees one slice at 1.06 m).</li>
+        <li>Add <code>max_points</code> for the collision monitor to remove the warning.</li>
+        <li>Table positions chosen from safe spots, not typed by hand.</li>
+      </ul></div>
+    </div></div></article>
 </div>
 
 <div class="card" style="margin-top:18px">
@@ -360,6 +407,7 @@ git commit -m "move test scripts into testing/"</pre>
   <div class="card"><h3>How to connect</h3><ul><li>On the Pi: Terminal 5.</li><li>In the browser: Open connection, then <b>Foxglove WebSocket</b>, then <code>ws://192.168.1.129:8765</code>.</li><li>If the address changed, run <code>hostname -I</code> on the Pi.</li><li>Keep the same layout. Foxglove remembers panels.</li></ul></div>
   <div class="card"><h3>How to read the 3D panel</h3><ul><li><b>Red arrow</b> = forward (x). <b>Green arrow</b> = left (y).</li><li><b>Red dots</b> = lidar hits (<code>/scan</code>).</li><li>Map: <b>black</b> wall, <b>white</b> free, <b>grey</b> unknown.</li><li><b>Display frame</b>: <code>map</code> keeps the room still. <code>odom</code> or <code>base_link</code> follow the robot.</li></ul></div>
   <div class="card"><h3>Messages you can ignore or fix</h3><ul><li><b>"Frame map not found"</b>: AMCL has no start yet. Run Terminal 7 or click a pose.</li><li><b>"107 Infinity invalid values"</b> on <code>/scan</code>: harmless. The lidar saw nothing there.</li><li><b>About 2 s delay</b>: Wi-Fi only. The robot itself is not late.</li></ul></div>
+  <div class="card"><h3>Nav2 in Foxglove</h3><ul><li><b>Set a goal</b>: tool menu on the right edge of the 3D panel, then Publish 2D pose (/goal_pose). Click and drag.</li><li>Turn on <code>/plan</code> (the path) and <code>/global_costmap/costmap</code> in the Topics list to see what Nav2 thinks.</li><li><b>"Transforms history at capacity"</b>: harmless.</li><li><b>"Action server is inactive"</b>: Nav2 is still starting. Wait for Managed nodes are active.</li></ul></div>
 </div>
 </section>
 
@@ -401,10 +449,12 @@ git commit -m "move test scripts into testing/"</pre>
     <li><code>V left right</code> wheel-speed command</li>
     <li><code>/cmd_vel</code> to V converter</li>
     <li>Localization (AMCL), also from a random place</li>
+    <li>Nav2 first drive: click a goal in Foxglove and the robot goes there (Dec 11)</li>
+    <li>Start delay fixed, exact rectangle footprint, collision monitor tested</li>
     <li>Everything pushed to GitHub</li>
   </ul></div>
   <div class="card next"><h3>Next <span class="pill later">plan</span></h3><ul>
-    <li><b>4 Nav2:</b> click a goal in Foxglove and watch it drive (tomorrow, you, your friend and me)</li>
+    <li><b>4 Nav2:</b> first test done (Dec 11). The real work: obstacle avoidance and the camera, with your friend</li>
     <li><b>5 Table positions:</b> drive to each table once and save it as <code>table_1</code>, <code>table_2</code> ...</li>
     <li><b>6 Camera:</b> low obstacles (chair legs, bags) that the 106 cm lidar cannot see</li>
     <li><b>7 Connect:</b> voice and mission send "go to table N"; QR confirms the table</li>
@@ -417,6 +467,8 @@ git commit -m "move test scripts into testing/"</pre>
     <li>Right wheel Hall sensor is noisy: friend checks the wires</li>
     <li>Backward start values drift: test again on a cold start</li>
     <li>Hardware emergency switch</li>
+    <li>Nav2 tuning: goal tolerances, final turn, recovery order (spin wastes 10 s near walls), lidar min range 0.3 m</li>
+    <li>Collision monitor max_points warning</li>
   </ul></div>
   <div class="card chk"><h3>Still to check <span class="pill warn">verify</span></h3><ul>
     <li>What <code>camera.launch.py</code> contains</li>
@@ -571,8 +623,8 @@ document.addEventListener("click",function(ev){var b=ev.target.closest("[data-co
 /* ---------- 1. diagram ---------- */
 var NODES={
  keyboard:{t:"Keyboard drive",s:"ok",st:"works",what:"You hold w, a, s, d (or arrows). It sends short text commands like F 60 or L 40, ten times a second. When you let go it sends S (stop). It does not talk to the Arduino itself; it only publishes the text.",run:"Terminal 8, only when you want to drive by hand.",check:"ros2 topic echo /servebot/cmd"},
- cmdvel:{t:"cmd_vel to V",s:"ok",st:"works, not needed until Nav2",what:"Nav2 speaks in metres per second and radians per second (/cmd_vel). The Arduino wants wheel speeds. This program converts one into the other and sends V left right. If /cmd_vel is quiet for 0.4 s it sends S.",run:"Not in the terminal list yet. Start it when Nav2 drives: python3 servebot_cmdvel.py",check:"ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist \"{linear: {x: 0.3}}\""},
- nav2:{t:"Nav2",s:"later",st:"installed, not set up",what:"The driver. You give it a goal on the map. It plans a path, follows it, avoids obstacles and sends /cmd_vel. We decide its settings together with your friend.",run:"Planned step 4.",check:"ros2 pkg list | grep nav2_bringup"},
+ cmdvel:{t:"cmd_vel to V",s:"ok",st:"works, used with Nav2",what:"Nav2 speaks in metres per second and radians per second (/cmd_vel). The Arduino wants wheel speeds. This program converts one into the other and sends V left right. If /cmd_vel is quiet for 0.4 s it sends S.",run:"Terminal 10: python3 servebot_cmdvel.py. Do not run it together with the keyboard (terminal 8).",check:"ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist \"{linear: {x: 0.3}}\""},
+ nav2:{t:"Nav2",s:"ok",st:"first drive works (Dec 11)",what:"The driver. You give it a goal on the map. It plans a path, follows it, stops for obstacles and sends /cmd_vel. The first test works with the lidar. The real work comes next: obstacle avoidance and the camera.",run:"Terminals 9 and 10, then click a goal in Foxglove (see section 4, Navigation).",check:"ros2 pkg list | grep nav2_bringup"},
  mission:{t:"Voice and mission",s:"later",st:"experiments only",what:"Voice: microphone, then Whisper (speech to text), then a small local language model that returns JSON like {\"action\":\"go_to_table\",\"table\":3}. The mission program will turn that into a Nav2 goal. The test scripts exist in the project folder. They are not connected to the robot yet.",run:"Planned step 7.",check:"python3 intent_test.py"},
  bridge:{t:"Bridge",s:"ok",st:"works",what:"The only program that talks to the Arduino (USB, 115200 baud). It reads a short T line 20 times a second (wheel ticks, gyro angle, state) and publishes it. It sends the allowed text commands to the Arduino and sends S when it closes.",run:"Terminal 1.",check:"ros2 topic echo /servebot/ticks"},
  odom:{t:"Odometry",s:"ok",st:"works",what:"Turns wheel ticks and the gyro angle into position x, y and heading. Publishes /odom and the TF odom to base_link. It starts at 0,0 every time, which is why we need localization.",run:"Terminal 2.",check:"ros2 topic echo /odom --once"},
@@ -617,12 +669,12 @@ var FILES=[
  {d:1,n:"firmware/",k:"dir",title:"firmware/",what:"Two folders, servebot_heading and servebot_ros, and both are empty. The current Arduino file (v15 with the ROS changes and V command) lives only on your PC.",where:"Copy the .ino into firmware/servebot_ros/ when you want it backed up in Git."},
  {d:1,n:"docs/SETUP.md",k:"dir",title:"docs/SETUP.md",what:"Setup notes written earlier.",where:"Stays. Add this guide's text later."},
  {d:1,n:"servebot_slam.yaml",k:"cfg",title:"servebot_slam.yaml",what:"Settings for slam_toolbox (drawing the map). Copied from the default and changed: base frame base_link, 0.2 m minimum travel, 12 m maximum range.",where:"config/"},
- {d:1,n:"slam.yaml",k:"cfg",title:"slam.yaml",what:"A shorter, older SLAM settings file: mapping mode only, without the solver (Ceres) settings that servebot_slam.yaml has. mapping.launch.py still points to this one. In our terminals we used servebot_slam.yaml for the real map.",where:"Keep it for now. When we update mapping.launch.py to use servebot_slam.yaml, delete this one."},
- {d:1,n:"servebot_nav2.yaml",k:"cfg",title:"servebot_nav2.yaml",what:"Nav2 settings. A copy of the default, with base_footprint changed to base_link. Terminal 6 uses it for AMCL. Planner and controller parts are still default.",where:"config/"},
- {d:1,n:"oak.yaml",k:"cfg",title:"oak.yaml",what:"Probably settings for the OAK-D camera driver (depthai), such as which streams are on and the resolution. I have not opened it. Run cat ~/servebot_ws/oak.yaml and I will explain it line by line.",where:"config/"},
+ {d:1,n:"slam.yaml",k:"cfg",title:"slam.yaml",what:"A shorter, older SLAM settings file: mapping mode only, without the solver (Ceres) settings that servebot_slam.yaml has. Inside: frames odom, map and base_link, scan topic /scan, mode mapping, resolution 0.05 m, laser range 0.3 to 10 m, a new scan at least every 0.3 s, loop closing on. mapping.launch.py still points to this one. In our terminals we used servebot_slam.yaml for the real map.",where:"Keep it for now. When we update mapping.launch.py to use servebot_slam.yaml, delete this one."},
+ {d:1,n:"servebot_nav2.yaml",k:"cfg",title:"servebot_nav2.yaml",what:"Nav2 settings. A copy of the default, changed for our robot on Dec 11: exact rectangle footprint, Regulated Pure Pursuit controller, slower speeds that match the wheels, lidar as obstacle source, goal tolerances. Terminal 6 (AMCL) and terminal 9 (navigation) both use it. In Git.",where:"config/"},
+ {d:1,n:"oak.yaml",k:"cfg",title:"oak.yaml",what:"Settings for the OAK-D camera driver (depthai). Pipeline RGBD (color + depth together), no neural network, IMU off, color at 10 frames per second, left and right cameras at 400P and 10 fps, depth aligned to the color picture. Low speed on purpose: the Pi has to run Nav2 too.",where:"config/"},
  {d:1,n:"servebot_bridge.py",k:"real",title:"servebot_bridge.py",what:"ROS node between the Pi and the Arduino. Publishes /servebot/ticks, /servebot/yaw, /servebot/state. Forwards text commands from /servebot/cmd (F B R L S X + - H V).",where:"src/servebot_base/ (later). Terminal 1."},
  {d:1,n:"servebot_odom.py",k:"real",title:"servebot_odom.py",what:"Wheel ticks + gyro angle into /odom and TF odom to base_link. Has a service /servebot/reset_odom to set 0,0.",where:"src/servebot_base/ (later). Terminal 2."},
- {d:1,n:"servebot_cmdvel.py",k:"real",title:"servebot_cmdvel.py",what:"/cmd_vel (Twist) into V left right. Safe stop when the commands stop.",where:"src/servebot_base/ (later). Started when Nav2 drives."},
+ {d:1,n:"servebot_cmdvel.py",k:"real",title:"servebot_cmdvel.py",what:"/cmd_vel (Twist) into V left right. Scales slow requests up to the wheels minimum (40 ticks/s). Safe stop when the commands stop.",where:"src/servebot_base/ (later). Terminal 10. In Git (Dec 11 version)."},
  {d:1,n:"servebot_keyboard.py",k:"tool",title:"servebot_keyboard.py",what:"Drive by hand: w/a/s/d, + and - for speed, space to stop, q to quit. Used while drawing the map and for testing.",where:"tools/. Terminal 8."},
  {d:1,n:"servebot_test_forward.py",k:"test",title:"servebot_test_forward.py",what:"Drives forward for a few seconds, stops, prints ticks, distance and turn. We used it to measure ticks per metre.",where:"testing/movement/"},
  {d:1,n:"servebot_turn.py",k:"test",title:"servebot_turn.py",what:"Turn by an angle, open loop. Accuracy was about 15 degrees. Nav2 will replace it because Nav2 corrects all the time.",where:"testing/movement/"},
@@ -664,7 +716,9 @@ var TERMS=[
  {n:5,t:"Foxglove bridge",why:"Lets Foxglove on your PC see all the topics.",cmd:SRC+"\nros2 launch foxglove_bridge foxglove_bridge_launch.xml"},
  {n:6,t:"Localization",why:"Loads the saved map and runs AMCL. This makes the map to odom link.",cmd:SRC+"\nros2 launch nav2_bringup localization_launch.py map:=$HOME/servebot_ws/maps/room1.yaml params_file:=$HOME/servebot_ws/servebot_nav2.yaml use_sim_time:=false",note:"Wait for \"Managed nodes are active\" before Terminal 7."},
  {n:7,t:"Start the search (once)",why:"AMCL spreads its guesses over the whole map. Then you drive a little and it finds itself.",cmd:SRC+"\nros2 service call /reinitialize_global_localization std_srvs/srv/Empty",note:"It finishes right away. Close this terminal after."},
- {n:8,t:"Keyboard drive",why:"Drive by hand. Only when you want to drive.",cmd:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_keyboard.py --speed 60 --turn 40 --hold 0.35",note:"Keep a hand near the power. q quits."}
+ {n:8,t:"Keyboard drive",why:"Drive by hand. Only when you want to drive.",cmd:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_keyboard.py --speed 60 --turn 40 --hold 0.35",note:"Keep a hand near the power. q quits. Never run it together with terminal 10."},
+ {n:9,t:"Nav2 navigation",why:"Starts the planner, the controller, the costmaps and the safety stop (collision monitor). Needs terminals 1 to 6 running.",cmd:SRC+"\nros2 launch nav2_bringup navigation_launch.py params_file:=$HOME/servebot_ws/servebot_nav2.yaml use_sim_time:=false",note:"Wait for \"Managed nodes are active\" before you set a goal, or Nav2 says Action server is inactive. The warnings about max_points and dock_database are harmless."},
+ {n:10,t:"cmd_vel to wheels",why:"Turns Nav2 speed commands into V left right for the Arduino. Without it, Nav2 drives nothing.",cmd:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_cmdvel.py",note:"Ctrl+C here stops the robot (safe to press). Do not run it at the same time as the keyboard in terminal 8."}
 ];
 (function(){
   var g=document.getElementById("tgrid");
@@ -839,11 +893,13 @@ var CODE=[
   "Listen to /cmd_vel (a Twist message: linear.x in m/s, angular.z in rad/s, left turn = plus).",
   "Limit the speed to 0.6 m/s.",
   "Left wheel = v minus w times 0.53 divided by 2. Right wheel = v plus the same. Multiply by 162 to get ticks per second.",
+  "New on Dec 11: if the faster wheel is under 40 ticks/s, scale both wheels up so the faster one is 40. Direction and curve stay the same. If it is under 3 ticks/s, send 0 0 (stop).",
   "Ten times a second, send V left right on /servebot/cmd.",
   "If /cmd_vel is quiet for 0.4 s, send S. On exit, send S."],
  io:{i:["/cmd_vel  (geometry_msgs/Twist)"],o:["/servebot/cmd  (String) like V 49 49"]},
- nums:[["0.3 m/s straight","V 49 49"],["Spin left at 1 rad/s","V -43 43"],["Slowest wheel","40 ticks/s (about 0.25 m/s), so the slowest spin is about 0.9 rad/s"],["Quiet timeout","0.4 s"]],
- prob:[["Wheel speeds under 40 do not work","A running wheel cannot go slower than the Arduino's minimum","Nav2's minimum speeds will be set to match when we configure it."],
+ nums:[["0.3 m/s straight","V 49 49"],["Spin left at 1 rad/s","V -43 43"],["Slowest wheel","40 ticks/s (about 0.25 m/s), so the slowest spin is about 0.9 rad/s"],["Quiet timeout","0.4 s"],["Minimum wheel speed","40 ticks/s. Slower requests are scaled up."],["Dead band","under 3 ticks/s = stop"]],
+ prob:[["The robot waited about 20 s before it started to drive","Nav2 speeds up slowly from the measured speed, so it first asked for V 7 -7. The Arduino ignores anything under 15, the robot did not move, the measured speed stayed 0, and Nav2 waited 10 s for progress before the recovery behaviors moved it","Scale any request up to the minimum wheel speed (40 ticks/s). The robot really starts, Nav2 sees it move, and the delay is gone."],
+  ["Ctrl+C printed a long error","The program tried to send S after ROS was already shut down","The last S is wrapped in try/except. It exits quietly."],
   ["I first described the curve and turn tests the wrong way round","V 45 70 curves LEFT (right wheel faster). V -40 40 turns LEFT","Corrected. The code was right."]],
  run:"cd ~/servebot_ws\nsource install/setup.bash\npython3 servebot_cmdvel.py",
  note:"Test: ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist \"{linear: {x: 0.3}}\""},
@@ -904,15 +960,15 @@ var CODE=[
  run:"ros2 launch slam_toolbox online_async_launch.py slam_params_file:=$HOME/servebot_ws/servebot_slam.yaml use_sim_time:=false\nros2 run nav2_map_server map_saver_cli -f $HOME/servebot_ws/maps/room1",
  note:"The first command draws the map while you drive (terminals 1 to 5 running). The second saves it."},
 
-{g:"Settings files",id:"nav2y",name:"servebot_nav2.yaml",st:"ok",stt:"AMCL part used",
- idea:"The settings for Nav2. So far only the localization (AMCL) part is used.",
- why:"Nav2 needs one big settings file. We copied the default and made it fit our frame names.",
- how:["Copy of /opt/ros/jazzy/share/nav2_bringup/params/nav2_params.yaml.","One change with sed: every base_footprint became base_link.","AMCL: global_frame map, odom_frame odom, base_frame base_link, robot model DifferentialMotionModel, scan topic scan.","Everything else (planner, controller, costmaps, behaviors) is still the default. We set those together with your friend."],
- io:{i:["/scan, /odom, /map"],o:["TF map to odom, /amcl_pose"]},
- nums:[["Used by","terminal 6 (localization_launch.py)"]],
- prob:[["Frame map not found in Foxglove","AMCL has no start position yet","Run terminal 7 or click a start pose."]],
- run:"ros2 launch nav2_bringup localization_launch.py map:=$HOME/servebot_ws/maps/room1.yaml params_file:=$HOME/servebot_ws/servebot_nav2.yaml use_sim_time:=false",
- note:"Goes to config/ in the tidy version."},
+{g:"Settings files",id:"nav2y",name:"servebot_nav2.yaml",st:"ok",stt:"used by AMCL and Nav2",
+ idea:"The settings for Nav2: where the robot is (AMCL), how it plans, how it drives, how big it is and when it stops.",
+ why:"Nav2 needs one big settings file. We started from the default (with base_footprint changed to base_link) and on Dec 11 changed what our robot needs for the first real drive. These are first values that work, not final ones.",
+ how:["Robot shape: the exact rectangle from your measurements (front 0.18, back 0.48, half width 0.30 m, with 3 cm margin), in the local and global costmap.","inflation_radius 0.8 m: a no-go band around obstacles.","Controller: Regulated Pure Pursuit instead of MPPI. Speed 0.3 m/s, slows near the goal, turns in place when the goal is far to the side.","Local costmap uses obstacle_layer (not the voxel layer) because the lidar is at 1.06 m. obstacle_min_range 0.3 m.","Speeds: velocity smoother max 0.4 m/s and 1.2 rad/s, acceleration 0.5 and 1.5. Spin behavior at least 0.9 rad/s (the wheels cannot turn slower).","Goal check: xy 0.15 m, yaw 0.5 rad.","The collision monitor (inside navigation_launch.py) stops the robot if something is in its path within about 1.2 s."],
+ io:{i:["/scan, /odom, /map, goal from Foxglove (/goal_pose)"],o:["/cmd_vel (to terminal 10), TF map to odom, /plan"]},
+ nums:[["Used by","terminal 6 (localization_launch.py) and terminal 9 (navigation_launch.py)"],["Backup","servebot_nav2.yaml.before_nav2_test (the file before today, not in Git)"],["In Git","commit 9d4c5ff"]],
+ prob:[["Frame map not found in Foxglove","AMCL has no start position yet","Run terminal 7 or click a start pose."],["Robot hit the wall while turning at the goal","We first described the robot as a circle of 0.30 m, but it reaches 0.45 m behind the axle","Exact rectangle footprint."],["Robot stuck and Failed to plan near walls","A circle that was too big (0.55) made the robot look like it was inside the inflated walls","Rectangle footprint, inflation 0.8, goals at least 1 m from walls."],["Collision monitor stopped the robot","People or objects standing close to the robot","Keep the area around the robot clear. Test with: ros2 param set /collision_monitor FootprintApproach.enabled false, and set it back to true after."]],
+ run:"ros2 launch nav2_bringup navigation_launch.py params_file:=$HOME/servebot_ws/servebot_nav2.yaml use_sim_time:=false",
+ note:"Terminal 9. Wait for Managed nodes are active. Goes to config/ in the tidy version."},
 
 {g:"Voice and camera (earlier sessions)",id:"intent",name:"intent_test.py",st:"later",stt:"test",
  idea:"Sends a sentence to the local language model and asks for exactly one JSON command.",
@@ -1025,6 +1081,17 @@ var WORDS=[
  ["ros2 topic echo / hz / pub / list","Print a topic / measure how often it arrives / send a message by hand / list all topics."],
  ["ros2 launch / run","Start a launch file / start one program."],
  ["Foxglove, websocket","A viewer, and the network connection (port 8765) it uses to read topics from the Pi."]]},
+{g:"Nav2 words",w:[
+ ["goal pose","The place and direction you click in Foxglove. The robot drives there and faces that way."],
+ ["costmap","A map made for driving: free, dangerous and forbidden cells. The global one covers the whole room, the local one only around the robot."],
+ ["footprint","The shape of the robot seen from above. Nav2 checks this shape, not a point, against the walls."],
+ ["inflation radius","A no-go band added around every obstacle, so paths keep a distance from walls."],
+ ["planner","Draws the whole path from the robot to the goal."],
+ ["controller (Regulated Pure Pursuit)","Follows the path: it looks a little way ahead, steers toward that point and slows down near goals and in tight turns."],
+ ["goal tolerance","How close counts as arrived. xy is the distance, yaw is the direction."],
+ ["collision monitor","A last safety layer. It looks about 1.2 s ahead along the robot shape and stops the robot if the lidar sees something there."],
+ ["recovery behaviors","What Nav2 tries when stuck: clear the costmaps, spin, wait, back up."],
+ ["velocity smoother","Limits how fast the speed can change, so the robot does not jerk."]]},
 {g:"Hardware and control",w:[
  ["tick","One pulse counted by a Hall sensor. 162 ticks = 1 metre of wheel travel."],
  ["Hall sensor","A small sensor inside the hub motor that gives pulses as the wheel turns. Three per motor give direction too."],
@@ -1066,7 +1133,8 @@ var TIMELINE=[
  {t:"Dec 10, firmware and ROS",h:"ROS can drive and measure",items:["Your friend's FINAL v15 firmware arrives and we adopt it; a start-value finder sketch measures the throttle number at which each wheel starts, in both directions","Arduino: 115200 baud, safe stop after 0.5 s, the T line with ticks and gyro","servebot_bridge.py: Arduino text to ROS topics and back","servebot_test_forward.py: first driving tests; the curve was found and fixed (distance sync off, H before starting)","servebot_keyboard.py: driving by hand","servebot_odom.py: position from ticks and gyro, checked on the floor (about 1.5% error)","Foxglove: first view of robot frames"]},
  {t:"Dec 10, lidar and map",h:"Lidar, map, turning experiment",items:["Lidar measured on the robot and added with a static TF; direction check passed","slam_toolbox: drove a loop with the keyboard, loop closed, saved maps/room1","servebot_turn.py: open-loop turn by angle, about 15 degrees accuracy, so we stopped and chose Nav2","Decision: Nav2 for going to tables; the OAK-D depth will show low obstacles"]},
  {t:"Dec 10, evening",h:"Ready for Nav2",items:["Arduino V left right wheel-speed command","servebot_cmdvel.py: /cmd_vel to V","Nav2 installed; AMCL localization on room1 works, also from a random start with global localization","This guide, and the file map of the project"]},
- {t:"Next",h:"Nav2, tables, camera",items:["Nav2 settings with your friend","Table positions, camera obstacles, voice and mission connection","Safety, tidy-up, one launch file"]}
+ {t:"Dec 11",h:"First Nav2 drive",items:["Nav2 settings changed for our robot (patch script with a backup of the old file)","Click a goal in Foxglove and the robot drives there","Fixed the 20 s start delay: cmd_vel now scales slow requests up to the wheels minimum","Collision monitor tested: it stopped the robot only when people stood close","Robot shape changed from a circle to the exact rectangle (15 cm front, 45 cm back, 54 cm wide)","Went around a person and reached many goals in a row","Pushed to GitHub (commit 9d4c5ff). Good for now: tuning comes later"]},
+ {t:"Next",h:"Obstacle avoidance and the camera",items:["Talk with your friend about the camera plan: QR reading, tables on the map, depth as obstacles","Table positions, voice and mission connection","Safety, tidy-up, one launch file"]}
 ];
 var PROBS=[
  ["Typed 0 1","The command is the letter O","Use O 1. The bridge sends it by itself now."],
@@ -1082,7 +1150,15 @@ var PROBS=[
  ["Tape measure disagreed with ROS","Robot tilts; right wheel gives more floor per tick","Measure beside the same wheel; use 162 average"],
  ["Frame 'map' not found in Foxglove","AMCL had no start position","Terminal 7 or click a start pose"],
  ["Nav2 packages missing","Only nav2_map_server was installed","sudo apt install ros-jazzy-nav2-bringup"],
- ["python3: can't open file servebot_cmdvel.py","The file was not copied to the Pi yet","scp it, or paste it with nano"]
+ ["python3: can't open file servebot_cmdvel.py","The file was not copied to the Pi yet","scp it, or paste it with nano"],
+ ["Action server is inactive. Rejecting the goal","The goal was sent before Nav2 finished starting","Wait for Managed nodes are active in terminal 9"],
+ ["Robot twitched and made noise but did not move, then moved after about 20 s","Nav2 asked for speeds the Arduino ignores (under 15 ticks/s)","Scale slow requests up to 40 ticks/s in servebot_cmdvel.py"],
+ ["Robot stopped in short bursts","Collision monitor: people or objects very close","Clear the area. Not a bug."],
+ ["Robot hit the wall while rotating at the goal","Nav2 thought the robot was a circle of 0.30 m","Exact rectangle footprint"],
+ ["Failed to plan, stuck near a wall","Goal or robot too close to a wall (under about 0.4 m)","Goals at least 1 m from walls. Rescue: Ctrl+C terminal 10, drive out with the keyboard, restart terminal 10."],
+ ["Robot ignored the dragged direction","yaw_goal_tolerance was set to 3.14 (turn off)","Set to 0.5"],
+ ["Foxglove: Transforms history at capacity","Foxglove keeps many transforms","Harmless"],
+ ["ros2 topic echo /cmd_vel says not published yet","Topic type unknown to echo","ros2 topic echo /cmd_vel geometry_msgs/msg/Twist"]
 ];
 var DECS=[
  "Use your friend's v15 firmware and add ROS to it (instead of our own firmware), with safety built in.",
@@ -1092,7 +1168,11 @@ var DECS=[
  "The OAK-D camera will show low obstacles to Nav2, because the lidar is at 106 cm.",
  "Voice: English first, Arabic later. Whisper tiny.en. The local model stays off until the whole robot is put together.",
  "Initial pose automatic and AMCL tuning: later.",
- "Lidar height: change --z after Saturday's hole (about 1.04 m)."
+ "Lidar height: change --z after Saturday's hole (about 1.04 m).",
+ "Nav2 test on Dec 11 is a first test. It is good for now. The real work is obstacle avoidance and the camera. Tuning comes later.",
+ "The robot shape is the exact rectangle, not a circle.",
+ "Goals at least 1 m from walls. Later: saved table positions chosen from safe spots.",
+ "Push to Git at the end of each work day and update this guide."
 ];
 var NUMS=[
  ["Ticks per metre","162 (left 166, right 158)","Measured Dec 9 to 10"],
@@ -1105,7 +1185,13 @@ var NUMS=[
  ["Wheel speed","40 to 200 ticks/s (V: up to 100)","Arduino file"],
  ["Slowest turn","about 53 degrees/s (40 ticks/s)","Measured"],
  ["Foxglove","ws://192.168.1.129:8765 (can change)","foxglove_bridge"],
- ["Odometry error","about 1.5% distance, 1% turning","Floor tests"]
+ ["Odometry error","about 1.5% distance, 1% turning","Floor tests"],
+ ["Robot body from the axle","15 cm front, 45 cm back, 54 cm wide","Measured Dec 11"],
+ ["Nav2 footprint","front 0.18, back 0.48, half width 0.30 m (3 cm margin)","servebot_nav2.yaml"],
+ ["Nav2 speeds","0.3 m/s desired, 0.4 max, 0.25 slowest near goal","servebot_nav2.yaml"],
+ ["Minimum wheel speed","40 ticks/s (about 0.25 m/s); Arduino ignores under 15","servebot_cmdvel.py"],
+ ["Goal tolerance","0.15 m position, 0.5 rad (29 degrees) direction","servebot_nav2.yaml"],
+ ["Inflation radius","0.8 m","servebot_nav2.yaml"]
 ];
 (function(){
   var tl=document.getElementById("tl");

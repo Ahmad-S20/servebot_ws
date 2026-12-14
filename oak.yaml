@@ -2,11 +2,19 @@
   ros__parameters:
     camera:
       i_pipeline_type: RGBD
-      i_nn_type: none
+      i_nn_type: spatial
+    nn:
+      i_disable_resize: true
+      i_nn_config_path: /home/yahyaahmad/servebot_ws/models/yolo11n_640x352/yolo11n.json   # NEW 640x352
+      
     pipeline_gen:
       i_enable_imu: false
     rgb:
       i_fps: 10.0
+      i_keep_preview_aspect_ratio: false
+      # --- must match the model above ---
+      i_preview_width: 640     # NEW
+      i_preview_height: 352    # NEW
     left:
       i_publish_topic: true
       i_resolution: '400P'
@@ -17,6 +25,3 @@
     stereo:
       i_fps: 10.0
       i_align_depth: true
-    rgb:
-      i_fps: 10.0
-      

@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'qr_node = servebot_vision.qr_node:main',
+            'detection_viewer = servebot_vision.detection_viewer:main',
         ],
     },
 )

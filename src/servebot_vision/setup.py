@@ -26,6 +26,8 @@ setup(
         'console_scripts': [
             'qr_node = servebot_vision.qr_node:main',
             'detection_viewer = servebot_vision.detection_viewer:main',
+            'depth_obstacles = servebot_vision.depth_obstacles:main',
+            'scan_merger = servebot_vision.scan_merger:main',
         ],
     },
 )

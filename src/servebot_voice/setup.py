@@ -4,7 +4,7 @@ package_name = 'servebot_voice'
 
 setup(
     name=package_name,
-    version='0.0.0',
+    version='0.2.0',
     packages=find_packages(exclude=['test']),
     data_files=[
         ('share/ament_index/resource_index/packages',
@@ -15,7 +15,7 @@ setup(
     zip_safe=True,
     maintainer='yahyaahmad',
     maintainer_email='yahyaahmad@todo.todo',
-    description='TODO: Package description',
+    description='ServeBot voice: microphone, Whisper, name and command rules.',
     license='Apache-2.0',
     extras_require={
         'test': [
@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'voice_node = servebot_voice.voice_node:main',
         ],
     },
 )

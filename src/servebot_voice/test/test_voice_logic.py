@@ -1,0 +1,393 @@
+from servebot_voice.voice_logic import Voice, find_name, words
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def acts(events):
+    return [e['action'] for e in events]
+
+
+def test_name_spellings():
+    for s in ['ServeBot go home', 'server bot go home', 'Serve bot, go home', 'servo bot go home',
+              'go home servebot']:
+        assert find_name(words(s)) is not None, s
+    for s in ['the server brought it', 'please preserve about it', 'observe the robot',
+              'we sat at table three last night', 'service please']:
+        assert find_name(words(s)) is None, s
+
+
+def test_clear_commands_need_the_name():
+    v = Voice()
+    ev = v.hear('ServeBot, go to table three')
+    assert ev == [{'action': 'go_to_table', 'table': 3, 'source': 'rules'}]
+    assert v.mode == 'stop_only'
+    v = Voice()
+    assert v.hear('Go to table three') == []
+    assert v.hear('We sat at table three last night') == []
+    assert v.hear('Server bot, take this to table seven.')[0]['table'] == 7
+    v = Voice()
+    assert acts(v.hear('servo bot go home')) == ['go_home']
+    v = Voice()
+    assert v.hear('ServeBot, bring this to table number 12')[0]['table'] == 12
+
+
+def test_stop_works_for_everyone():
+    for mode in ('command', 'stop_only', 'chat'):
+        v = Voice()
+        v.mode = mode
+        for s in ['stop', 'Wait.', 'hold on a second', 'stub', 'ServeBot stop']:
+            assert acts(v.hear(s)) == ['stop'], (mode, s)
+    v = Voice()
+    v.mode = 'off'
+    assert v.hear('stop') == []
+
+
+def test_stop_only_ignores_everything_else():
+    v = Voice()
+    v.set_mode('stop_only')
+    assert v.hear('ServeBot go to table five') == []
+    assert v.hear('hello how are you') == []
+
+
+def test_not_understood_and_help():
+    v = Voice()
+    ev = v.hear('ServeBot, go through tab 3')
+    assert acts(ev) == ['not_understood'] and v.mode == 'command'
+    assert acts(v.hear('ServeBot, no, table five, not three')) == ['not_understood']
+    ev = v.hear('ServeBot, help me')
+    assert acts(ev) == ['help']
+    assert acts(v.hear('go through tab 3')) == ['ask_llm']   # the model is on now: no name needed
+
+
+def test_chat_on_and_off():
+    v = Voice()
+    assert acts(v.hear('ServeBot')) == ['chat_on'] and v.mode == 'chat'
+    assert acts(v.hear('that is all')) == ['chat_off'] and v.mode == 'command'
+    ev = v.hear('ServeBot, how are you today?')
+    assert acts(ev) == ['chat_on', 'chat_text'] and ev[1]['text'] == 'how are you today'
+    assert acts(v.hear('ServeBot, lets talk')) == []          # already chatting
+    assert v.hear('I like your color')[0]['action'] == 'chat_text'
+    v = Voice()
+    assert acts(v.hear("Servebot, let's chat")) == ['chat_on']
+
+
+def test_staff_chat_can_still_move():
+    v = Voice()
+    v.hear('ServeBot')
+    ev = v.hear('ServeBot go to table four')
+    assert ev[0]['table'] == 4 and v.mode == 'stop_only'
+
+
+def test_customer_table_cannot_move_the_robot():
+    v = Voice()
+    ev = v.set_mode('chat')
+    assert ev == [] and v.customer_zone
+    assert v.hear('I need ketchup') == [{'action': 'chat_text', 'text': 'I need ketchup'}]
+    ev = v.hear('ServeBot go to table five')
+    assert ev[0]['action'] == 'chat_text' and ev[0]['note'] == 'move_not_allowed'
+    assert v.mode == 'chat'
+    assert acts(v.hear('stop')) == ['stop']
+    assert acts(v.hear('thank you')) == ['chat_off'] and v.mode == 'command'
+    assert v.customer_zone                                     # still at the customer
+    assert acts(v.hear('ServeBot go to table five')) == ['chat_text']
+    v.set_mode('command')                                      # the robot left the table
+    assert not v.customer_zone
+
+
+def test_chat_timeout_and_mode_change():
+    c = Clock()
+    v = Voice(chat_timeout=20, clock=c)
+    v.hear('ServeBot')
+    c.t = 10
+    assert v.tick() == []
+    v.hear('hello there')
+    c.t = 29
+    assert v.tick() == []
+    c.t = 31
+    assert v.tick() == [{'action': 'chat_off', 'reason': 'timeout'}] and v.mode == 'command'
+    v.hear('ServeBot')
+    assert acts(v.set_mode('stop_only')) == ['chat_off']
+    assert v.set_mode('banana') is None
+
+
+def test_extra_spellings_and_name_flag():
+    v = Voice()
+    assert acts(v.hear('Servable, go to table three')) == ['go_to_table'] and v.name_heard
+    v = Voice()
+    v.hear('Hello everyone')
+    assert not v.name_heard
+    v = Voice(names=['jarvis'])
+    assert v.hear('Servable, go to table three') == []
+    assert acts(v.hear('Jarvis, go to table three')) == ['go_to_table']
+
+
+def test_name_flag_also_on_stop_sentences():
+    v = Voice()
+    assert acts(v.hear('ServeBot stop')) == ['stop'] and v.name_heard
+    assert acts(v.hear('stop')) == ['stop'] and not v.name_heard
+
+
+def test_jarvis_spellings():
+    for s in ['Jarvis, go home', 'jarvas go home', 'go home Jarvis', 'Hey Jarvis.']:
+        assert find_name(words(s)) is not None, s
+    for s in ['the service was nice', 'I carried six chairs', 'harvest festival']:
+        assert find_name(words(s)) is None, s
+
+
+def test_repeated_name_is_one_call():
+    v = Voice()
+    assert acts(v.hear('Jarvis Jarvis')) == ['chat_on']
+    v = Voice()
+    assert acts(v.hear('Jarvis, Jarvis, go to table two')) == ['go_to_table']
+
+
+def test_words_before_the_name_are_kept():
+    v = Voice()
+    v.hear('Jarvis')
+    ev = v.hear('Can you hear me, Jarvis?')
+    assert ev == [{'action': 'chat_text', 'text': 'can you hear me'}]
+    assert find_name(words('go to table three Jarvis')) == ['go', 'to', 'table', 'three']
+
+
+# ---------------------------------------------------------------- stage 2: help mode
+def helped(**kw):
+    clock = Clock()
+    kw.setdefault('help_timeout', 15.0)                       # short times keep the tests small
+    v = Voice(clock=clock, **kw)
+    assert acts(v.hear('Jarvis, help me')) == ['help']
+    v.model_ready()                                           # loaded at once: 15 s start now
+    return v, clock
+
+
+def test_llm_is_off_until_help():
+    v = Voice()
+    assert not v.llm_on
+    assert acts(v.hear('Jarvis, go through tab 3')) == ['not_understood']   # asks nothing
+    assert not v.llm_on
+    v.hear('Jarvis help')
+    assert v.llm_on
+
+
+def test_help_then_model_answer_moves_and_turns_the_model_off():
+    v, _ = helped()
+    ev = v.hear('go through tab 3')
+    assert ev == [{'action': 'ask_llm', 'text': 'go through tab 3'}] and v.llm_busy
+    assert v.hear('go through tab 3') == []                   # still thinking: no second question
+    ev = v.llm_result('go through tab 3', 'go:3')
+    assert ev == [{'action': 'go_to_table', 'table': 3, 'source': 'llm'},
+                  {'action': 'help_off', 'reason': 'done'}]
+    assert v.mode == 'stop_only' and not v.llm_on and not v.llm_busy
+
+
+def test_in_help_the_rules_still_go_first():
+    v, _ = helped()
+    ev = v.hear('go to table five')                           # clear: the model is not asked
+    assert ev[0] == {'action': 'go_to_table', 'table': 5, 'source': 'rules'}
+    assert acts(ev) == ['go_to_table', 'help_off'] and not v.llm_busy
+
+
+def test_model_answers_are_checked():
+    for sentence, code in [('take it to table seven', 'go:9'),       # a number nobody said
+                           ("don't go to table three", 'go:3'),      # a negation
+                           ('hello there', 'stop'),                  # stop never comes from the model
+                           ('hello there', 'none'), ('blah', 'bad'),
+                           ('go to the garden', 'home')]:            # no home word
+        v, _ = helped()
+        v.hear('x y z')
+        ev = v.llm_result(sentence, code)
+        assert acts(ev) == ['not_understood'], (sentence, code)
+        assert v.llm_on and v.mode == 'command'                      # still waiting for a repeat
+    v, _ = helped()
+    v.hear('please bring it back to the kitchen')                    # rules read this one themselves
+    v, _ = helped()
+    v.hear('uh kitchen thing')
+    assert acts(v.llm_result('uh kitchen thing', 'home')) == ['go_home', 'help_off']
+
+
+def test_help_times_out():
+    v, clock = helped()
+    clock.t = 14
+    assert v.tick() == []
+    clock.t = 16
+    assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
+    assert v.hear('go through tab 3') == []                   # no name, model off: ignored
+
+
+def test_answer_of_a_question_asked_in_time_is_used_even_if_slow():
+    v, clock = helped()
+    v.hear('go through tab 3')
+    clock.t = 16                                              # the help time is over, the model not
+    assert v.tick() == []                                     # waits for the running question
+    assert acts(v.llm_result('go through tab 3', 'go:3')) == ['go_to_table', 'help_off']
+
+
+def test_answer_after_stop_is_dropped():
+    v, _ = helped()
+    v.hear('go through tab 3')
+    assert acts(v.hear('stop')) == ['stop', 'help_off']
+    assert v.llm_result('go through tab 3', 'go:3') == [] and v.mode == 'command'
+    assert not v.llm_busy
+
+
+def test_stop_ends_help():
+    v, _ = helped()
+    assert acts(v.hear('stop')) == ['stop', 'help_off'] and not v.llm_on
+
+
+def test_model_unavailable():
+    v, _ = helped()
+    v.hear('go through tab 3')
+    assert acts(v.llm_result('go through tab 3', 'error')) == ['llm_unavailable', 'help_off']
+    assert not v.llm_on and not v.llm_busy
+
+
+def test_repeated_help_keeps_it_open_and_chat_closes_it():
+    v, clock = helped()
+    clock.t = 10
+    assert acts(v.hear('Jarvis help')) == ['help']
+    clock.t = 20
+    assert v.tick() == [] and v.llm_on
+    assert acts(v.hear('Jarvis, chat')) == ['help_off', 'chat_on'] and v.mode == 'chat'
+
+
+def test_changing_mode_closes_help():
+    v, _ = helped()
+    assert v.set_mode('stop_only') == [{'action': 'help_off', 'reason': 'mode_changed'}]
+
+
+def test_no_moves_at_a_customer_table():
+    v, _ = helped()
+    v.set_mode('chat')
+    v.set_mode('command')            # staff area again: normal
+    v.customer_zone = True           # (as if still at the table)
+    v.hear('Jarvis, help')
+    v.hear('uh table three please')
+    ev = v.llm_result('uh table three please', 'go:3')
+    assert acts(ev) == ['chat_text'] and ev[0]['note'] == 'move_not_allowed'
+
+
+def test_confirm_mode():
+    v, clock = helped(confirm=True)
+    v.hear('go through tab 3')
+    ev = v.llm_result('go through tab 3', 'go:3')
+    assert ev == [{'action': 'propose', 'proposal': {'action': 'go_to_table', 'table': 3, 'source': 'llm'}}]
+    assert v.mode == 'command'
+    assert v.hear('hmm') == []                                # something else: keeps waiting
+    ev = v.hear('Jarvis, yes')
+    assert ev[0] == {'action': 'go_to_table', 'table': 3, 'source': 'llm_confirmed'}
+    assert v.mode == 'stop_only'
+    # "no" cancels
+    v, clock = helped(confirm=True)
+    v.hear('go through tab 3')
+    v.llm_result('go through tab 3', 'go:3')
+    assert v.hear('no') == [{'action': 'propose_cancelled', 'reason': 'no'}]
+    assert v.mode == 'command' and v.llm_on                    # can try again
+    # silence cancels
+    v.hear('go through tab 4')
+    v.llm_result('go through tab 4', 'go:4')
+    clock.t = 11
+    assert v.tick() == [{'action': 'propose_cancelled', 'reason': 'timeout'}]
+    # a negation is not a yes
+    v, clock = helped(confirm=True)
+    v.hear('go through tab 3')
+    v.llm_result('go through tab 3', 'go:3')
+    assert v.hear('no not yes') == [{'action': 'propose_cancelled', 'reason': 'no'}]
+
+
+# ---------------------------------------------------------------- the help time starts when ready
+def test_help_time_starts_when_the_model_is_ready():
+    clock = Clock()
+    v = Voice(clock=clock, help_timeout=15.0)
+    assert acts(v.hear('Jarvis, help me')) == ['help']
+    clock.t = 20
+    assert v.tick() == [] and v.llm_on                        # still loading: the time has not started
+    clock.t = 8.4
+    v.model_ready()                                           # (loaded after 8.4 s, as on the Pi)
+    clock.t = 22
+    assert v.tick() == [] and v.llm_on                        # 13.6 s after ready: still open
+    clock.t = 24
+    assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
+
+
+def test_loading_cannot_last_forever():
+    clock = Clock()
+    v = Voice(clock=clock, help_timeout=15.0)
+    v.hear('Jarvis, help me')
+    clock.t = 39
+    assert v.tick() == []
+    clock.t = 41                                              # 25 s to load + 15 s: give up
+    assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
+
+
+def test_a_sentence_in_progress_keeps_help_open():
+    v, clock = helped()
+    v.hearing = True                                          # the node is recording or reading
+    clock.t = 20                                              # the 15 s are over
+    assert v.tick() == [] and v.llm_on
+    assert acts(v.hear('go through tab 3')) == ['ask_llm']    # the sentence is still used
+    v.hearing = False
+    assert acts(v.llm_result('go through tab 3', 'go:3')) == ['go_to_table', 'help_off']
+    v, clock = helped()                                       # a sentence that was noise
+    v.hearing = True
+    clock.t = 20
+    v.hearing = False
+    assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
+
+
+def test_model_failed_to_load():
+    v = Voice()
+    v.hear('Jarvis, help me')
+    assert acts(v.model_failed()) == ['llm_unavailable', 'help_off'] and not v.llm_on
+    assert v.model_failed() == []                             # nothing open: nothing to close
+
+
+# ---------------------------------------------------------------- 30 s safety and "Jarvis, close"
+def test_safety_time_is_30_seconds_by_default():
+    clock = Clock()
+    v = Voice(clock=clock)
+    assert v.help_timeout == 30.0
+    v.hear('Jarvis, help me')
+    v.model_ready()
+    clock.t = 29
+    assert v.tick() == [] and v.llm_on
+    clock.t = 31
+    assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
+
+
+def test_jarvis_close_turns_the_model_off():
+    for phrase in ['Jarvis, close', 'Jarvis close help', 'close, Jarvis', 'Jarvis, never mind',
+                   'Jarvis, forget it']:
+        v, _ = helped()
+        assert v.hear(phrase) == [{'action': 'help_off', 'reason': 'closed'}], phrase
+        assert not v.llm_on and v.mode == 'command'
+
+
+def test_close_needs_the_name_and_a_short_sentence():
+    v, _ = helped()
+    assert acts(v.hear('close')) == ['ask_llm']               # no name: it is for the model
+    v, _ = helped()
+    assert acts(v.hear('Jarvis, close to table 3')) == ['go_to_table', 'help_off']   # a move wins
+    v, _ = helped()
+    assert acts(v.hear('Jarvis, please close the little door')) == ['ask_llm']        # too long
+
+
+def test_close_with_nothing_open_does_nothing():
+    v = Voice()
+    assert v.hear('Jarvis, close') == [] and v.mode == 'command'
+
+
+def test_a_model_answer_that_is_not_a_move_restarts_the_safety_time():
+    v, clock = helped()
+    clock.t = 10
+    v.hear('uh blah blah')
+    assert acts(v.llm_result('uh blah blah', 'none')) == ['not_understood']
+    clock.t = 24
+    assert v.tick() == [] and v.llm_on                        # restarted at 10: open until 25
+    clock.t = 26
+    assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]

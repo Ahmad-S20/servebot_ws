@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 src/sllidar_ros2/
 models/
+.cache/
+patch_nav2.py
+servebot_nav2.yaml.before_nav2_test
+*.bak

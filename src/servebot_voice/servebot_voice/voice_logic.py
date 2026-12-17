@@ -4,13 +4,16 @@ No ROS and no microphone in this file, so it is easy to test.
 Stage 1: stop words, the robot's name, command rules, chat mode on/off.
 Stage 2: "Jarvis, help" turns the language model on for a short time. The next sentence
 goes to the model if the rules cannot read it. When the robot starts to move, the model
-is off again. (Stage 3 will add the chat itself.)
+is off again.
+Stage 3: chat. Every sentence in chat mode becomes a "chat_text" event (the node answers it
+with the language model). A customer asking for something ("I need ketchup") becomes a
+"request" event for the staff, found by rules, so it works even if the model is off.
 
 The robot has a mode:
     off        hears nothing
     stop_only  only stop words count (the robot is driving)
     command    stopped: "ServeBot, go to table three" is a command
-    chat       talking mode (the language model, later)
+    chat       talking mode (the language model answers)
 
 How a sentence is handled:
     1. stop words always work, for anyone, with no name
@@ -45,11 +48,31 @@ YES_WORDS = ['yes', 'yeah', 'yep', 'confirm', 'correct', 'okay', 'ok', 'sure', '
              'go ahead']
 NO_WORDS = ['no', 'nope', 'wrong', 'negative']        # "cancel" is already a stop word
 MODES = ('off', 'stop_only', 'command', 'chat')
+# stage 3: things a customer can ask for. The words must be said with a request phrase
+# ("I need ...", "can I have ...", "bring me ...") or with "please". Add your own items here.
+REQUEST_PHRASES = ['i need', 'we need', 'i want', 'we want', "i'd like", 'i would like',
+                   'we would like', 'can i have', 'could i have', 'may i have', 'can we have',
+                   'could we have', 'bring me', 'bring us', 'get me', 'get us',
+                   'can you bring', 'could you bring', 'can you get', 'could you get',
+                   'please bring', 'call the', 'call a', 'call someone']
+REQUEST_ITEMS = {                 # word said -> how the robot says it
+    'ketchup': 'ketchup', 'catsup': 'ketchup', 'mayo': 'mayonnaise', 'mayonnaise': 'mayonnaise',
+    'mustard': 'mustard', 'sauce': 'sauce', 'napkin': 'napkins', 'napkins': 'napkins',
+    'tissue': 'tissues', 'tissues': 'tissues', 'water': 'water', 'ice': 'ice',
+    'bill': 'the bill', 'check': 'the bill', 'menu': 'the menu', 'fork': 'a fork',
+    'spoon': 'a spoon', 'knife': 'a knife', 'plate': 'a plate', 'glass': 'a glass',
+    'cup': 'a cup', 'straw': 'a straw', 'straws': 'straws', 'salt': 'salt', 'pepper': 'pepper',
+    'bread': 'bread', 'tea': 'tea', 'coffee': 'coffee', 'juice': 'juice', 'refill': 'a refill',
+    'waiter': 'a waiter', 'staff': 'someone from the staff', 'manager': 'the manager'}
+REQUEST_FILLER = ['a', 'an', 'the', 'some', 'more', 'another', 'one', 'please', 'any', 'extra',
+                  'my', 'our', 'little']
+NOT_A_REQUEST = ['to', 'moment', 'minute', 'minutes', 'second', 'seconds', 'sec', 'time', 'break',
+                 'think']                  # "I need a moment", "I want to know ..."
 CHAT_TIMEOUT = 20.0               # seconds of silence that end chat mode
 HELP_TIMEOUT = 30.0               # safety: the model goes off after this many quiet seconds
                                   # (counted from "model ready", restarts after each answer)
 CLOSE_PHRASES = ['close', 'dismiss', 'never mind', 'nevermind', 'forget it']   # "Jarvis, close"
-LOAD_ALLOWANCE = 25.0             # seconds the model may need to load before the help time starts
+LOAD_ALLOWANCE = 60.0             # seconds the model may need to load before the help or chat time starts
 CONFIRM_TIMEOUT = 10.0            # seconds to say "yes" when confirm is on
 # ------------------------------------------------------------------------
 
@@ -65,6 +88,44 @@ def has_phrase(tokens, phrase):
 
 def has_stop(tokens):
     return any(has_phrase(tokens, w) for w in STOP_WORDS)
+
+
+def find_request(tokens):
+    """Does a customer ask for something? None, or {'items': [...]} (items can be empty:
+    "I need help" is a request for the staff without a known item)."""
+    if any(w in NEGATIONS for w in tokens):
+        return None
+    items = []
+    for t in tokens:
+        name = REQUEST_ITEMS.get(t)
+        if name and name not in items:
+            items.append(name)
+    asked = False
+    for phrase in REQUEST_PHRASES:
+        p = words(phrase)
+        for i in range(len(tokens) - len(p) + 1):
+            if tokens[i:i + len(p)] == p:
+                rest = [t for t in tokens[i + len(p):] if t not in REQUEST_FILLER]
+                if rest and rest[0] not in NOT_A_REQUEST:
+                    asked = True
+    if items and (asked or 'please' in tokens):
+        return {'items': items}
+    return {'items': []} if asked else None
+
+
+# What the robot says without asking the language model (instant, and always the same)
+GREETING = {'customer': 'Hello! Let me know if you need anything.', 'staff': "Hi! I'm listening."}
+FAREWELL = "You're welcome! Call me if you need anything."
+NOT_ALLOWED = 'Sorry, I can only drive when the staff tell me to.'
+SORRY = "Sorry, I can't chat right now."
+
+
+def request_reply(items):
+    """The answer to a request, for example: Of course! I'll tell the staff you'd like ketchup."""
+    if not items:
+        return "Of course! I'll let the staff know."
+    what = items[0] if len(items) == 1 else ', '.join(items[:-1]) + ' and ' + items[-1]
+    return "Of course! I'll tell the staff you'd like %s." % what
 
 
 def table_numbers(tokens):
@@ -129,6 +190,7 @@ class Voice:
         self.help_until = None            # the language model is on until this time
         self.llm_busy = False             # a question to the model is running
         self.loading = False              # the model is still loading: the help time has not started
+        self.chat_loading = False         # a chat started and the model is still loading: no chat timeout yet
         self.hearing = False              # the node is recording or reading a sentence right now
         self.pending = None               # a move the model proposed, waiting for "yes"
         self.pending_until = 0.0
@@ -149,6 +211,13 @@ class Voice:
         if self.llm_on and self.loading:
             self.loading = False
             self.help_until = self.clock() + self.help_timeout
+        return []
+
+    def chat_model_ready(self):
+        """The node says the chat model finished loading (or failed): now the chat time starts."""
+        if self.mode == 'chat' and self.chat_loading:
+            self.last_heard = self.clock()
+        self.chat_loading = False
         return []
 
     def model_failed(self):
@@ -172,9 +241,13 @@ class Voice:
         events = []
         if self.mode == 'chat' and mode != 'chat':
             events.append({'action': 'chat_off', 'reason': 'mode_changed'})
+            self.chat_loading = False
         if mode != 'command':
             events += self._help_off('mode_changed')
         if mode == 'chat':
+            if self.mode != 'chat':
+                events.append({'action': 'chat_on', 'reason': 'mode'})
+                self.chat_loading = True
             self.customer_zone = True
             self.last_heard = self.clock()
         elif mode == 'command':
@@ -186,8 +259,11 @@ class Voice:
         """Call about once a second: chat, "yes" and language-model timeouts."""
         events = []
         now = self.clock()
-        if self.mode == 'chat' and now - self.last_heard > self.chat_timeout:
+        # the chat time does not run while the model loads, or while a sentence is being heard
+        limit = self.chat_timeout + (self.load_allowance if self.chat_loading else 0.0)
+        if self.mode == 'chat' and not self.hearing and now - self.last_heard > limit:
             self.mode = 'command'
+            self.chat_loading = False
             events.append({'action': 'chat_off', 'reason': 'timeout'})
         if self.pending is not None and now > self.pending_until:
             self.pending = None
@@ -207,6 +283,7 @@ class Voice:
         self.name_heard = rest is not None
         if self.mode == 'chat' and any(has_phrase(tokens, p) for p in EXIT_PHRASES):
             self.mode = 'command'
+            self.chat_loading = False
             return [{'action': 'chat_off', 'reason': 'phrase'}]
         if has_stop(tokens):
             return [{'action': 'stop'}] + self._help_off('stop')
@@ -218,7 +295,7 @@ class Voice:
             return self._in_help(text.strip(), tokens, rest)
         if rest is None:
             if self.mode == 'chat':
-                return [{'action': 'chat_text', 'text': text.strip()}]
+                return self._chat_events(text.strip())
             return []                                  # command mode: no name, not for the robot
         return self._with_name(text.strip(), rest)
 
@@ -263,9 +340,20 @@ class Voice:
             self.mode = 'chat'
             events += self._help_off('chat')
             events.append({'action': 'chat_on'})
+            self.chat_loading = True
+            self.last_heard = self.clock()
         if rest and not any(w in CHAT_WORDS for w in rest):
-            events.append({'action': 'chat_text', 'text': ' '.join(rest)})
+            events += self._chat_events(' '.join(rest))
         return events
+
+    @staticmethod
+    def _chat_events(text):
+        """A chat sentence. A request also goes out as its own event, for the staff."""
+        req = find_request(words(text))
+        if req:
+            return [{'action': 'request', 'items': req['items'], 'text': text},
+                    {'action': 'chat_text', 'text': text, 'request': True}]
+        return [{'action': 'chat_text', 'text': text}]
 
     # -------- stage 2: the language model is on
     def _in_help(self, text, tokens, rest):

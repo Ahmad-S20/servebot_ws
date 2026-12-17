@@ -2,7 +2,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from servebot_voice.llm_helper import LlmHelper, SHORT_PROMPT, normalize_code
+from servebot_voice.llm_helper import (CHAT_OPTIONS, LlmHelper, OPTIONS, SHORT_PROMPT, clean_reply,
+                                       normalize_code, persona)
 
 
 def test_normalize_code():
@@ -85,3 +86,99 @@ def test_against_a_real_http_server():
     finally:
         srv.shutdown()
     assert LlmHelper(url='http://127.0.0.1:1', timeout=1).ask('x') == 'error'   # nothing listens
+
+
+# ---------------------------------------------------------------- stage 3: chat
+def chat_post(answer, seen=None):
+    def post(url, path, body, timeout):
+        if seen is not None:
+            seen.append((path, body))
+        if isinstance(answer, Exception):
+            raise answer
+        return {'message': {'role': 'assistant', 'content': answer}}
+    return post
+
+
+def test_clean_reply():
+    assert clean_reply("Sure! I'm happy to help.\n\nWould you like anything else?") == \
+        "Sure! I'm happy to help."
+    assert clean_reply('**Hello** there! \U0001F60A How are you?') == 'Hello there! How are you?'
+    assert clean_reply("Robot: I'm fine, thanks! And you? Great to see") == "I'm fine, thanks! And you?"
+    assert clean_reply('First full sentence. Second one that is cut') == 'First full sentence.'
+    assert clean_reply('no end') == 'no end.'
+    assert clean_reply('') == ''
+    assert len(clean_reply('x' * 400)) <= 224                     # one very long word: still cut
+    assert len(clean_reply('word ' * 100)) <= 224
+
+
+def test_chat_sends_personality_history_and_sentence():
+    seen = []
+    h = LlmHelper(post=chat_post("I'm doing great!", seen), name='Jarvis')
+    out = h.chat([('hello', 'Hi there!')], 'how are you', 'staff')
+    assert out == "I'm doing great!"
+    path, body = seen[0]
+    assert path == '/api/chat' and body['model'] == 'qwen2.5:1.5b' and body['stream'] is False
+    roles = [m['role'] for m in body['messages']]
+    assert roles == ['system', 'user', 'assistant', 'user']
+    assert 'You are Jarvis' in body['messages'][0]['content']
+    assert 'staff' in body['messages'][0]['content'].splitlines()[-1]
+    assert body['messages'][-1] == {'role': 'user', 'content': 'how are you'}
+    assert body['options'] == CHAT_OPTIONS and body['keep_alive'] == '5m'
+
+
+def test_the_start_of_the_personality_is_the_same_for_everyone():
+    a, b = persona('ServeBot', 'customer'), persona('ServeBot', 'staff')
+    cut = a.rindex('Right now')
+    assert a[:cut] == b[:b.rindex('Right now')]             # so Ollama can keep what it read
+
+
+def test_chat_never_raises():
+    assert LlmHelper(post=chat_post(OSError('refused'))).chat([], 'hi') is None
+    assert LlmHelper(post=chat_post(TimeoutError())).chat([], 'hi') is None
+    assert LlmHelper(post=chat_post('')).chat([], 'hi') is None
+    assert LlmHelper(post=lambda *a: {'oops': 1}).chat([], 'hi') is None
+
+
+def test_chat_preload_uses_the_same_context_as_everything_else():
+    seen = []
+    h = LlmHelper(post=chat_post('ok', seen))
+    assert h.preload_chat('customer') and h.unload()
+    pre = seen[0][1]
+    assert pre['messages'][0]['content'] == persona('ServeBot', 'customer')
+    assert pre['options']['num_ctx'] == CHAT_OPTIONS['num_ctx'] == OPTIONS['num_ctx'] \
+        == seen[1][1]['options']['num_ctx']                    # a different size would reload the model
+    assert LlmHelper(post=chat_post(OSError())).preload_chat() is False
+
+
+# ---- stage 3b: Ollama's own timing, and the longer load time
+def test_stats_text_in_plain_words():
+    from servebot_voice.llm_helper import stats_text
+    reply = {'load_duration': 6_100_000_000, 'prompt_eval_count': 270, 'prompt_eval_duration': 9_800_000_000,
+             'eval_count': 2, 'eval_duration': 400_000_000}
+    assert stats_text(reply) == 'model load 6.1 s, read 270 tokens in 9.8 s, wrote 2 tokens in 0.4 s (5.0 per s)'
+    assert stats_text({'load_duration': 1_000_000_000}) == 'model load 1.0 s'
+    assert stats_text({}) == '' and stats_text(None) == '' and stats_text('x') == ''
+
+
+def test_preload_chat_keeps_ollama_timing():
+    from servebot_voice.llm_helper import LlmHelper
+    seen = {}
+
+    def post(url, path, body, timeout):
+        seen['timeout'] = timeout
+        return {'message': {'content': 'x'}, 'load_duration': 2_000_000_000,
+                'prompt_eval_count': 100, 'prompt_eval_duration': 3_000_000_000}
+    h = LlmHelper(post=post)
+    assert h.load_timeout == 60.0
+    assert h.preload_chat('customer') is True
+    assert seen['timeout'] == 60.0
+    assert h.last_stats == 'model load 2.0 s, read 100 tokens in 3.0 s'
+
+
+def test_failed_load_returns_false():
+    from servebot_voice.llm_helper import LlmHelper
+
+    def post(url, path, body, timeout):
+        raise OSError('refused')
+    h = LlmHelper(post=post)
+    assert h.preload_chat('staff') is False and h.preload() is False

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ServeBot voice node (stages 1 and 2): microphone -> Whisper -> what the robot should do.
+"""ServeBot voice node (stages 1-3): microphone -> Whisper -> what the robot should do.
 
 Publishes (std_msgs/String):
     /voice/text      every sentence that was heard, as plain text
@@ -16,6 +16,10 @@ Publishes (std_msgs/String):
                        {"action": "propose_cancelled", "reason": "no|timeout"}
                        {"action": "chat_on"}  {"action": "chat_text", "text": "..."}
                        {"action": "chat_off", "reason": "phrase|timeout|mode_changed"}
+                       {"action": "request", "items": ["ketchup"], "text": "I need ketchup"}
+                                                       a customer asks for something: tell the staff
+    /voice/reply     what the robot says in chat, as JSON (text only for now; stage 4 says it
+                     out loud):  {"text": "...", "source": "llm|rules", "to": "customer|staff"}
     /voice/mode      off | stop_only | command | chat   (the current mode, latched)
 Subscribes (std_msgs/String):
     /voice/listen    off | stop_only | command | chat   (the navigation side sets it)
@@ -31,6 +35,11 @@ Stage 2: the language model (Ollama) is off. "Jarvis, help" turns it on. It stay
 is read by the rules first; if they cannot read it, the model is asked (llm_helper.py). When the
 robot gets a move, the model is off again and its memory is freed. Start Ollama first:
     sudo systemctl start ollama
+
+Stage 3: chat. "Jarvis, chat" (staff) or mode "chat" (arrived at a customer) loads the model with
+the waiter personality. Every sentence gets a short friendly answer on /voice/reply. Requests
+("I need ketchup") are found by rules and answered at once, even if the model is off. When chat
+ends (silence, "thanks", another mode) the model is off again.
 
 Run (the voice environment has faster-whisper, ROS is sourced first):
     source /opt/ros/jazzy/setup.bash
@@ -53,10 +62,11 @@ from std_msgs.msg import String
 
 try:
     from servebot_voice.llm_helper import LlmHelper
-    from servebot_voice.voice_logic import Voice
+    from servebot_voice.voice_logic import (FAREWELL, GREETING, NOT_ALLOWED, SORRY, Voice,
+                                            request_reply)
 except ImportError:                      # started as a plain script
     from llm_helper import LlmHelper
-    from voice_logic import Voice
+    from voice_logic import FAREWELL, GREETING, NOT_ALLOWED, SORRY, Voice, request_reply
 
 RATE = 16000
 CHUNK = RATE // 5                        # the microphone is read in 0.2 s pieces
@@ -99,6 +109,9 @@ class VoiceNode(Node):
         self.declare_parameter('keep_loaded', False)     # True: keep the model in memory after a
                                                          # move (Ollama frees it after 5 min)
         self.declare_parameter('confirm_timeout', 10.0)
+        self.declare_parameter('robot_name', 'ServeBot') # the name the robot uses in the chat
+        self.declare_parameter('chat_llm_timeout', 15.0) # seconds the model may take for a chat answer
+        self.declare_parameter('channel', 0)             # microphone channel: 0 = left, 1 = right
         p = lambda n: self.get_parameter(n).value        # noqa: E731
         self.p = p
 
@@ -109,10 +122,15 @@ class VoiceNode(Node):
                            confirm=bool(p('confirm')),
                            confirm_timeout=float(p('confirm_timeout')))
         self.llm = LlmHelper(model=str(p('llm_model')), url=str(p('llm_url')),
-                             timeout=float(p('llm_timeout')))
+                             timeout=float(p('llm_timeout')), name=str(p('robot_name')),
+                             chat_timeout=float(p('chat_llm_timeout')))
+        self.load_failed = False                         # the last chat model load failed
         self.llm_ready = threading.Event()               # the model finished loading
         self.llm_ready.set()
-        self.llm_lifecycle = threading.Lock()            # load and unload one after the other
+        self.llm_ops = queue.Queue()                     # load / unload the model, in order
+        self.chat_queue = queue.Queue()                  # chat sentences, one after the other
+        threading.Thread(target=self.llm_worker, daemon=True).start()
+        threading.Thread(target=self.chat_worker, daemon=True).start()
         self.lock = threading.Lock()
         self.stopping = False
         self.proc = None
@@ -122,6 +140,7 @@ class VoiceNode(Node):
         self.pub_text = self.create_publisher(String, '/voice/text', 10)
         self.pub_cmd = self.create_publisher(String, '/voice/command', 10)
         self.pub_mode = self.create_publisher(String, '/voice/mode', latched)
+        self.pub_reply = self.create_publisher(String, '/voice/reply', 10)
         self.create_subscription(String, '/voice/listen', self.on_listen, 10)
         self.create_subscription(String, '/voice/inject', self.on_inject, 10)
         self.create_timer(1.0, self.on_tick)
@@ -159,40 +178,132 @@ class VoiceNode(Node):
         self.show_mode()
 
     # ------------------------------------------------------------ the language model
+    def audience(self):
+        return 'customer' if self.logic.customer_zone else 'staff'
+
     def react(self, ev):
-        """What the node does besides publishing. The model runs in its own thread."""
+        """What the node does besides publishing. The model runs in its own threads."""
         action = ev.get('action')
         if action == 'help':
             self.llm_ready.clear()
-            threading.Thread(target=self.load_llm, daemon=True).start()
+            self.llm_ops.put(('load', 'help'))
         elif action == 'ask_llm':
             threading.Thread(target=self.ask_llm, args=(ev['text'],), daemon=True).start()
         elif action == 'help_off':
-            threading.Thread(target=self.unload_llm, daemon=True).start()
+            if ev.get('reason') != 'chat':               # chat needs the model: it stays loaded
+                self.llm_ops.put(('unload',))
+        elif action == 'chat_on':
+            who = self.audience()
+            self.llm_ready.clear()
+            self.llm_ops.put(('load', who))
+            self.chat_queue.put({'action': 'reset', 'audience': who, 'say': 'hello'})
+        elif action == 'chat_off':
+            self.llm_ops.put(('unload',))
+            self.chat_queue.put({'action': 'reset',
+                                 'say': 'bye' if ev.get('reason') == 'phrase' else None})
+        elif action in ('chat_text', 'request'):
+            self.chat_queue.put(ev)
 
-    def load_llm(self):
-        with self.llm_lifecycle:
-            t = time.time()
-            ok = self.llm.preload()
-            if ok:
-                self.get_logger().info('Language model ready in %.1f s. Speak now '
-                                       '(it goes off after a move, "Jarvis, close", or %d quiet s).'
-                                       % (time.time() - t, int(self.p('help_timeout'))))
-            else:
-                self.get_logger().warn('Ollama did not answer. Is it running? '
-                                       'sudo systemctl start ollama')
-            self.llm_ready.set()
-        with self.lock:                                    # the help time starts now
-            events = self.logic.model_ready() if ok else self.logic.model_failed()
-        if events:
-            self.emit(events)
+    def llm_worker(self):
+        """Loads and unloads the model, one job after the other and in the order they came."""
+        while True:
+            job = self.llm_ops.get()
+            try:
+                if job[0] == 'load':
+                    self.do_load(job[1])
+                else:
+                    self.do_unload()
+            except Exception as e:                       # never let this thread die
+                self.get_logger().error('language model job failed: %s' % e)
+            if self.llm_ops.empty():
+                self.llm_ready.set()
 
-    def unload_llm(self):
+    def do_load(self, kind):
+        """kind: 'help' (stage 2) or 'staff' / 'customer' (chat)."""
+        t = time.time()
+        ok = self.llm.preload() if kind == 'help' else self.llm.preload_chat(kind)
+        if ok:
+            self.get_logger().info('Language model ready in %.1f s.%s%s' % (
+                time.time() - t, (' [Ollama: %s]' % self.llm.last_stats) if self.llm.last_stats else '',
+                ' Speak now (it goes off after a move, "Jarvis, close", or '
+                                 '%d quiet s).' % int(self.p('help_timeout')) if kind == 'help'
+                else ''))
+        else:
+            self.get_logger().warn('Ollama did not answer. Is it running? '
+                                   'sudo systemctl start ollama')
+        if kind == 'help':
+            with self.lock:                              # the help time starts now
+                events = self.logic.model_ready() if ok else self.logic.model_failed()
+            if events:
+                self.emit(events)
+        else:                                            # a chat: its time starts now
+            self.load_failed = not ok
+            with self.lock:
+                self.logic.chat_model_ready()
+
+    def do_unload(self):
         if self.p('keep_loaded'):
             return
-        with self.llm_lifecycle:
-            if self.llm.unload():
-                self.get_logger().info('Language model off (memory freed)')
+        if self.llm.unload():
+            self.get_logger().info('Language model off (memory freed)')
+
+    # ------------------------------------------------------------ stage 3: the chat
+    def reply(self, text, source, to, secs=None):
+        self.say(self.pub_reply, json.dumps({'text': text, 'source': source, 'to': to}))
+        self.get_logger().info('reply (%s%s): "%s"' % (
+            source, '' if secs is None else ', %.1f s' % secs, text))
+
+    def chat_worker(self):
+        """Answers chat sentences one after the other. Keeps the last 4 exchanges."""
+        history, who, failed = [], 'staff', False
+        while True:
+            ev = self.chat_queue.get()
+            try:
+                action = ev['action']
+                if action == 'reset':                    # a chat starts or ends
+                    history, failed = [], False
+                    who = ev.get('audience', who)
+                    if ev.get('say') == 'hello':
+                        self.reply(GREETING[who], 'rules', who)
+                    elif ev.get('say') == 'bye':
+                        self.reply(FAREWELL, 'rules', who)
+                elif action == 'request':                # answered by rules: instant, no model
+                    self.reply(request_reply(ev['items']), 'rules', who)
+                elif action == 'chat_text' and not ev.get('request'):
+                    if ev.get('note') == 'move_not_allowed':
+                        self.reply(NOT_ALLOWED, 'rules', who)
+                        continue
+                    with self.lock:
+                        chatting = self.logic.mode == 'chat'
+                    if not chatting:
+                        continue
+                    if failed:
+                        self.reply(SORRY, 'rules', who)
+                        continue
+                    self.llm_ready.wait(60.0)            # the model may still be loading
+                    if self.load_failed:                 # it did not load: say sorry at once
+                        failed = True
+                        self.reply(SORRY, 'rules', who)
+                        continue
+                    t = time.time()
+                    answer = self.llm.chat(history, ev['text'], who)
+                    secs = time.time() - t
+                    with self.lock:
+                        chatting = self.logic.mode == 'chat'
+                    if not chatting:                     # the chat ended while the model thought
+                        continue
+                    if answer is None:
+                        failed = True
+                        self.get_logger().warn('The model did not answer the chat. '
+                                               'Is Ollama running?')
+                        self.reply(SORRY, 'rules', who)
+                        continue
+                    history = (history + [(ev['text'], answer)])[-4:]
+                    self.reply(answer, 'llm', who, secs)
+                    if self.llm.last_stats:
+                        self.get_logger().info('  [Ollama: %s]' % self.llm.last_stats)
+            except Exception as e:                       # never let this thread die
+                self.get_logger().error('chat failed: %s' % e)
 
     def ask_llm(self, sentence):
         self.llm_ready.wait(30.0)                          # the model may still be loading
@@ -243,6 +354,7 @@ class VoiceNode(Node):
                                       '-f', 'S32_LE', '-t', 'raw', '-q'],
                                      stdout=subprocess.PIPE)
         chunks = queue.Queue()
+        channel = 1 if int(p('channel')) else 0                # which microphone (left or right)
 
         def reader():
             while True:
@@ -250,7 +362,8 @@ class VoiceNode(Node):
                 if len(raw) < CHUNK * 8:
                     chunks.put(None)
                     return
-                a = np.frombuffer(raw, dtype=np.int32)[0::2].astype(np.float32) / np.float32(2 ** 31)
+                a = np.frombuffer(raw, dtype=np.int32)[channel::2].astype(np.float32) \
+                    / np.float32(2 ** 31)
                 chunks.put((a - a.mean()).astype(np.float32))
 
         threading.Thread(target=reader, daemon=True).start()

@@ -1,12 +1,16 @@
-"""ServeBot voice, stage 2: ask the local language model (Ollama) what a sentence means.
+"""ServeBot voice: the local language model (Ollama).
 
-No ROS in this file. The model answers with ONE short line:
+Stage 2: what does a sentence mean?  Stage 3: chat with a friendly waiter personality.
+No ROS in this file. For stage 2 the model answers with ONE short line:
     go 7 | stop | home | none
 and ask() turns that into a code: "go:7", "stop", "home", "none", "bad" (could not read the
 answer) or "error" (Ollama is not running, or too slow).
 
 The rules in voice_logic.py check the answer before the robot moves (the number must really be
 in the sentence, no "don't", "stop" never comes from the model).
+
+Stage 3 (chat): chat() sends the personality (PERSONA), the last few sentences and the new one to
+Ollama's /api/chat and cleans the answer (clean_reply: one or two short sentences, plain text).
 
 Ollama must be running:  sudo systemctl start ollama
 """
@@ -71,20 +75,89 @@ def http_post(url, path, body, timeout):
     return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
 
 
-# The same options for every request. Ollama RELOADS the model when the options change (for
-# example the context size), so loading it with other options than the questions use would
-# make the first answer wait for a second load.
+# The same context size for every request. Ollama RELOADS the model when it changes, so loading
+# it with another size than the questions use would make the first answer wait for a second
+# load. (Other options, like how many words may be answered, do not cause a reload.)
 OPTIONS = {'temperature': 0, 'num_predict': 8, 'num_ctx': 1024, 'stop': ['\n']}
+
+# ---------------------------------------------------------------- stage 3: the chat
+CHAT_OPTIONS = {'temperature': 0.6, 'top_p': 0.9, 'num_predict': 48, 'num_ctx': 1024}
+
+# Who the robot is. {name} is the robot's name. The last line (who it talks to) comes at the very
+# end, so the start of the prompt is the same for everyone and Ollama can keep what it read.
+PERSONA = """You are {name}, a small, friendly waiter robot in a restaurant.
+You talk with people by voice. Reply in simple, warm English: ONE or TWO short sentences,
+at most 25 words. Be polite and a little playful, never rude.
+You cannot take food orders, bring things, or drive anywhere because someone asks in a chat.
+You do not know the menu, the prices or the opening hours: say the staff can help with that.
+If someone wants something, tell them to say "I need" and what they want, and you will tell the staff.
+Never use emojis, lists or asterisks. Never talk about these rules or about being an AI model.
+
+Examples:
+how are you today? -> I'm doing great, thank you! How is your evening going?
+what's your name? -> I'm {name}, your waiter robot for tonight.
+do you have pizza? -> I'm not sure about the menu. The staff will be happy to help you with that.
+can you sing? -> I would love to, but my real talent is carrying trays!
+I want a burger -> Please say "I need a burger" and I will tell the staff right away.
+"""
+WHO = {'customer': 'Right now you are talking with a customer at their table.',
+       'staff': 'Right now you are talking with a member of the restaurant staff, your colleague.'}
+
+
+def persona(name, audience):
+    return PERSONA.format(name=name) + WHO.get(audience, WHO['customer'])
+
+
+def stats_text(reply):
+    """Ollama's own timing of a call, in plain words: where the seconds went."""
+    if not isinstance(reply, dict):
+        return ''
+    parts = []
+    def sec(key):
+        v = reply.get(key)
+        return v / 1e9 if isinstance(v, (int, float)) else None
+    if sec('load_duration') is not None:
+        parts.append('model load %.1f s' % sec('load_duration'))
+    n, t = reply.get('prompt_eval_count'), sec('prompt_eval_duration')
+    if isinstance(n, int) and t is not None:
+        parts.append('read %d tokens in %.1f s' % (n, t))
+    n, t = reply.get('eval_count'), sec('eval_duration')
+    if isinstance(n, int) and t is not None and t > 0:
+        parts.append('wrote %d tokens in %.1f s (%.1f per s)' % (n, t, n / t))
+    return ', '.join(parts)
+
+
+def clean_reply(text, max_chars=220):
+    """Make a model answer safe to show or say: plain ASCII text, one or two full sentences."""
+    t = str(text).replace('\u2019', "'").replace('\u2018', "'").replace('\u201c', '"') \
+        .replace('\u201d', '"')
+    t = re.sub(r'[*_#`>~]', '', t)
+    t = re.sub(r'[^\x20-\x7e]+', ' ', t)               # new lines, emoji, other symbols
+    t = ' '.join(t.split())
+    t = re.sub(r'^(robot|assistant|servebot|jarvis)\s*:\s*', '', t, flags=re.I).strip(' "')
+    sentences = re.split(r'(?<=[.!?])\s+', t)
+    done = [x for x in sentences if x and x[-1] in '.!?']
+    if done:                                               # drop a sentence that was cut off
+        sentences = done
+    t = ' '.join(sentences[:2]).strip()
+    if len(t) > max_chars:
+        t = t[:max_chars].rsplit(' ', 1)[0].rstrip(',;:') + '...'
+    if t and t[-1] not in '.!?':
+        t += '.'
+    return t
 
 
 class LlmHelper:
     def __init__(self, model='qwen2.5:1.5b', url='http://127.0.0.1:11434', timeout=8.0,
-                 load_timeout=20.0, post=http_post):
+                 load_timeout=60.0, post=http_post, name='ServeBot', chat_timeout=15.0):
         self.model = model
+        self.name = name                  # the robot's name in the chat
+        self.chat_timeout = chat_timeout  # seconds one chat answer may take
         self.url = url
         self.timeout = timeout            # seconds one answer may take
         self.load_timeout = load_timeout  # seconds loading the model may take
         self.post = post
+        self.last_stats = ''              # Ollama's own timing of the last load or chat call
 
     def ask(self, sentence):
         """Returns go:N, stop, home, none, bad, or error."""
@@ -96,6 +169,36 @@ class LlmHelper:
         except Exception:                # Ollama off, too slow, model missing ...
             return 'error'
 
+    def chat(self, history, sentence, audience='customer'):
+        """A short, friendly answer to the sentence. history = [(said, answered), ...].
+        None if Ollama is not running or too slow."""
+        body = {'model': self.model, 'messages': self._messages(history, sentence, audience),
+                'stream': False, 'keep_alive': '5m', 'options': dict(CHAT_OPTIONS)}
+        try:
+            reply = self.post(self.url, '/api/chat', body, self.chat_timeout)
+            self.last_stats = stats_text(reply)
+            return clean_reply(reply['message']['content']) or None
+        except Exception:
+            return None
+
+    def preload_chat(self, audience='customer'):
+        """Load the model and read the personality now, so the first answer is fast."""
+        options = dict(CHAT_OPTIONS, num_predict=2)
+        body = {'model': self.model, 'messages': self._messages([], 'good evening', audience),
+                'stream': False, 'keep_alive': '5m', 'options': options}
+        try:
+            self.last_stats = stats_text(self.post(self.url, '/api/chat', body, self.load_timeout))
+            return True
+        except Exception:
+            return False
+
+    def _messages(self, history, sentence, audience):
+        msgs = [{'role': 'system', 'content': persona(self.name, audience)}]
+        for said, answered in history:
+            msgs += [{'role': 'user', 'content': said}, {'role': 'assistant', 'content': answered}]
+        msgs.append({'role': 'user', 'content': sentence})
+        return msgs
+
     def preload(self):
         """Load the model AND read the long prompt while the staff member is still speaking.
 
@@ -105,7 +208,7 @@ class LlmHelper:
         body = {'model': self.model, 'system': SHORT_PROMPT, 'prompt': 'good evening',
                 'stream': False, 'keep_alive': '5m', 'options': dict(OPTIONS)}
         try:
-            self.post(self.url, '/api/generate', body, self.load_timeout)
+            self.last_stats = stats_text(self.post(self.url, '/api/generate', body, self.load_timeout))
             return True
         except Exception:
             return False

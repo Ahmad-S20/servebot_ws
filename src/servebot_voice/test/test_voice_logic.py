@@ -1,4 +1,4 @@
-from servebot_voice.voice_logic import Voice, find_name, words
+from servebot_voice.voice_logic import Voice, find_name, find_request, words
 
 
 class Clock:
@@ -87,8 +87,9 @@ def test_staff_chat_can_still_move():
 def test_customer_table_cannot_move_the_robot():
     v = Voice()
     ev = v.set_mode('chat')
-    assert ev == [] and v.customer_zone
-    assert v.hear('I need ketchup') == [{'action': 'chat_text', 'text': 'I need ketchup'}]
+    assert ev == [{'action': 'chat_on', 'reason': 'mode'}] and v.customer_zone
+    assert v.set_mode('chat') == []                            # already there
+    assert v.hear('how is your evening')[0]['action'] == 'chat_text'
     ev = v.hear('ServeBot go to table five')
     assert ev[0]['action'] == 'chat_text' and ev[0]['note'] == 'move_not_allowed'
     assert v.mode == 'chat'
@@ -104,6 +105,7 @@ def test_chat_timeout_and_mode_change():
     c = Clock()
     v = Voice(chat_timeout=20, clock=c)
     v.hear('ServeBot')
+    v.chat_model_ready()                                       # the model is loaded
     c.t = 10
     assert v.tick() == []
     v.hear('hello there')
@@ -319,9 +321,9 @@ def test_loading_cannot_last_forever():
     clock = Clock()
     v = Voice(clock=clock, help_timeout=15.0)
     v.hear('Jarvis, help me')
-    clock.t = 39
+    clock.t = 74
     assert v.tick() == []
-    clock.t = 41                                              # 25 s to load + 15 s: give up
+    clock.t = 76                                              # 60 s to load + 15 s: give up
     assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
 
 
@@ -391,3 +393,117 @@ def test_a_model_answer_that_is_not_a_move_restarts_the_safety_time():
     assert v.tick() == [] and v.llm_on                        # restarted at 10: open until 25
     clock.t = 26
     assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
+
+
+# ---------------------------------------------------------------- stage 3: customer requests
+def test_requests_are_found_by_rules():
+    cases = {
+        'I need ketchup': ['ketchup'],
+        'can I have some napkins please': ['napkins'],
+        'could you bring me the bill': ['the bill'],
+        "I'd like water and ice": ['water', 'ice'],
+        'ketchup please': ['ketchup'],
+        'call the waiter': ['a waiter'],
+        'we need two forks': [],                    # a request, but no item the robot knows
+        'I need help': [],
+    }
+    for text, items in cases.items():
+        assert find_request(words(text)) == {'items': items}, text
+
+
+def test_not_a_request():
+    for text in ['how are you today', 'do you have ketchup', 'I need to think', 'I want to know',
+                 'I need a moment', "I don't need napkins", 'no napkins please', 'what is the check',
+                 'I like your color']:
+        assert find_request(words(text)) is None, text
+
+
+def test_request_events_in_chat():
+    v = Voice()
+    v.set_mode('chat')
+    ev = v.hear('I need ketchup and napkins')
+    assert ev == [{'action': 'request', 'items': ['ketchup', 'napkins'], 'text': 'I need ketchup and napkins'},
+                  {'action': 'chat_text', 'text': 'I need ketchup and napkins', 'request': True}]
+    ev = v.hear('what is your name')
+    assert ev == [{'action': 'chat_text', 'text': 'what is your name'}]
+    # a request with the name, from the staff area: chat starts and the request goes out
+    v = Voice()
+    assert acts(v.hear('Jarvis, I need napkins')) == ['chat_on', 'request', 'chat_text']
+
+
+def test_stop_still_wins_in_chat_with_a_request_word():
+    v = Voice()
+    v.set_mode('chat')
+    assert acts(v.hear('stop, I need ketchup')) == ['stop']
+
+
+# ---- stage 3b: the chat time starts when the model is ready, not when the chat starts
+def test_chat_time_does_not_run_while_the_model_loads():
+    c = Clock()
+    v = Voice(chat_timeout=20, clock=c)
+    v.hear('Jarvis, chat')
+    c.t = 30                                                   # the model needs 30 s to load
+    assert v.tick() == [] and v.mode == 'chat'
+    v.chat_model_ready()                                       # ready at t = 30: the 20 s start now
+    c.t = 49
+    assert v.tick() == []
+    c.t = 51
+    assert v.tick() == [{'action': 'chat_off', 'reason': 'timeout'}] and v.mode == 'command'
+
+
+def test_chat_time_starts_when_the_load_fails_too():
+    c = Clock()
+    v = Voice(chat_timeout=20, clock=c)
+    v.hear('Jarvis, chat')
+    c.t = 20
+    v.chat_model_ready()                                       # the node calls this on failure as well
+    c.t = 39
+    assert v.tick() == []
+    c.t = 41
+    assert v.tick() == [{'action': 'chat_off', 'reason': 'timeout'}]
+
+
+def test_chat_load_cannot_last_forever():
+    c = Clock()
+    v = Voice(chat_timeout=20, clock=c)
+    v.hear('Jarvis, chat')
+    c.t = 79
+    assert v.tick() == []
+    c.t = 81                                                   # 60 s to load + 20 s
+    assert v.tick() == [{'action': 'chat_off', 'reason': 'timeout'}]
+
+
+def test_customer_table_chat_waits_for_the_model_too():
+    c = Clock()
+    v = Voice(chat_timeout=20, clock=c)
+    assert acts(v.set_mode('chat')) == ['chat_on']
+    c.t = 25
+    assert v.tick() == []
+    v.chat_model_ready()
+    c.t = 44
+    assert v.tick() == []
+    c.t = 46
+    assert acts(v.tick()) == ['chat_off']
+
+
+def test_a_sentence_in_progress_keeps_chat_open():
+    c = Clock()
+    v = Voice(chat_timeout=20, clock=c)
+    v.hear('Jarvis, chat')
+    v.chat_model_ready()
+    v.hearing = True
+    c.t = 40
+    assert v.tick() == []
+    v.hearing = False
+    assert acts(v.tick()) == ['chat_off']
+
+
+def test_leaving_chat_clears_the_loading_flag():
+    c = Clock()
+    v = Voice(chat_timeout=20, clock=c)
+    v.hear('Jarvis, chat')
+    v.hear('thanks')                                           # chat ends while still loading
+    assert not v.chat_loading
+    v.hear('Jarvis, chat')
+    v.chat_model_ready()
+    assert not v.chat_loading

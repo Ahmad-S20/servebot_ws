@@ -192,25 +192,26 @@ The robot answers to one name, and what follows the name decides what happens. S
 | `off` | Nothing |
 | `stop_only` | Stop words only, from anyone, no name needed (used while driving) |
 | `command` | Sentences with the name: “Jarvis, go to table five”, “Jarvis, go home”, “Jarvis wait” |
-| `chat` | Free talk with the name or without it; ends with “that’s all”, “thank you”, 20 s of silence, or leaving the table |
+| `chat` | Free talk with the name or without it; ends with “that’s all”, “thank you”, 20 s of silence, or leaving the table (the 20 s count from the moment the model is ready) |
 
 **How a sentence is handled**
 
 - Stop words (`stop`, `wait`, `halt`, `freeze`, `hold on`, `stub`, `cancel`) always win and need no name.
 - Name plus a clear command: the rules run it and the language model stays off.
-- Name plus an unreadable command: the robot says it did not understand. Staff repeat it, or say “Jarvis, help me” so the model proposes an answer. The model never moves the robot by itself; a person confirms first (stage 2).
+- Name plus an unreadable command: the robot says it did not understand. Staff repeat it, or say “Jarvis, help me” so the model proposes an answer. The model never moves the robot by itself; the rules check every model answer first (stage 2); a spoken “yes” before the move exists as an option and is off by default.
 - The name alone, or a free sentence with the name: chat mode with the model’s personality (stage 3).
-- At a customer table the robot is in chat mode by default. Move commands are not accepted there, only stop and chat; customer requests like “I need ketchup” go to staff (stage 4).
+- At a customer table the robot is in chat mode by default. Move commands are not accepted there, only stop and chat; customer requests like “I need ketchup” are found by rules and published as request events for the staff (stage 3); the speaker and screen come in stage 4.
 
 **Topics.** The node publishes JSON inside `std_msgs/String`, because `servebot_interfaces` is still empty.
 
 | Topic | Direction | Content |
 | --- | --- | --- |
 | `/voice/text` | out | Every heard sentence |
-| `/voice/command` | out | `go_to_table`, `go_home`, `stop`, `help`, `not_understood`, `chat_on`, `chat_off`, `chat_text` |
+| `/voice/command` | out | `go_to_table`, `go_home`, `stop`, `help`, `not_understood`, `chat_on`, `chat_off`, `chat_text`, `request`, `ask_llm`, `help_off`, `llm_unavailable` |
 | `/voice/mode` | out (latched) | Current mode |
 | `/voice/listen` | in | `off`, `stop_only`, `command`, `chat` |
 | `/voice/inject` | in | A typed sentence, for tests and the future screen |
+| `/voice/reply` | out | What the robot says in a chat, as JSON: text, source (llm or rules), to (customer or staff) |
 
 **Name.** “ServeBot” was heard correctly only 1 time in 4: Whisper tiny writes “Sir, but”, “Servable”, “Sir, what”. The hint did not help. “Jarvis” was heard 5 times in 5, so it is the working name, and the node also accepts several spellings. The final name is still to be agreed with Yahya.
 
@@ -225,9 +226,104 @@ The robot answers to one name, and what follows the name decides what happens. S
 
 **Timing.** After the fixes the room level stays at 0.001–0.002, the start level is 0.008, and the delay is 2.5–2.7 s: about 1.0–1.4 s waiting for the end of the sentence, then about 1.3 s of Whisper `tiny.en`. The room level reads about 0.009 for the first \~5 s after start-up and then settles, so speak a few seconds after “Microphone ready”. Faster options, not yet tried: `end_quiet` 0.8 s (one flag, but it cut sentences in a noisy moment), early transcription while the person is still talking, and whisper.cpp with a short audio window.
 
+## Stage 2: help mode (the model on demand)
+
+The language model is off by default. Saying “Jarvis, help” turns it on, it reads the next sentence when the rules cannot, and it is off again as soon as the robot starts to move. Stage 2 passed on the Pi on Dec 16–17 with typed and spoken sentences.
+
+**How it works**
+
+- Rules always go first. If a sentence is a clear command (“go to table 5”), the model is never asked.
+- After “Jarvis, help” the node loads qwen2.5:1.5b through Ollama. Staff can then say the sentence without the name.
+- The model answers one line (`go N`, `home`, `stop`, `none`). The rules check it: the number must really be in the sentence (digit or number word), there is no “don’t”, and `home` needs a home word. “stop” is never taken from the model.
+- The model goes off after a move, on “Jarvis, close” or “Jarvis, never mind”, on “stop”, or after 30 quiet seconds (a safety only). The 30 s count from “model ready” and restart after each model answer that was not a move.
+- At a customer table (chat mode) move commands are blocked, also when the model understood them.
+- Optional: `-p confirm:=true` asks for “yes” before a model move (off until the speaker or screen exists), and `-p keep_loaded:=true` keeps the model in memory (Ollama frees it after 5 minutes anyway).
+
+**Timing on the Pi 5**
+
+| Step | Time |
+| --- | --- |
+| Load the model and read the prompt (after “help”) | 7.9–8.6 s |
+| First answer before the fix | 4.41 s |
+| First answer after the fix | 0.70–0.89 s |
+| Worst case, “help” to a move | about 9 s, plus about 2.5 s for Whisper to finish each sentence |
+
+**Problems found and fixed**
+
+| Problem | Cause | Fix |
+| --- | --- | --- |
+| The answer timed out after 8.0 s although Ollama was running | The load request used other options than the questions, so Ollama loaded the model a second time | The same context size (num\_ctx 1024) for load, question and unload |
+| First answer took 4.41 s | The model read the long prompt during the first question | The load step runs a real generation with the prompt, so Ollama keeps what it read |
+| A sentence said right after “help” was ignored | The 15 s help timer started at “help”, loading takes about 8 s, and the sentence ended after the timer | The timer starts when the model is ready and cannot end while a sentence is being recorded |
+| Staff had too little time to speak | A fixed short window | The model stays on until a move or “Jarvis, close”; 30 quiet seconds only as a safety |
+| Ollama not running | Service stopped | The robot says so at once (`llm_unavailable`) and help closes |
+
+**Real-voice result (Dec 17).** “Jarvis, help me” → model ready after 8.4 s → “go through tab 3” → model answered `go:3` in 0.70 s → `go_to_table 3` with source `llm` → model off. “Jarvis, close” gave `help_off` with reason `closed` and the model went off.
+
+Loading and unloading now run in one queue in the node, so a quick “close” then “help”, or “help” then “chat”, can never unload a model that was just loaded.
+
+## Stage 3: chat (personality and customer requests)
+
+Stage 3 lets the robot talk. Staff say “Jarvis, chat”, or navigation sets chat mode at a customer’s table, and the same qwen2.5:1.5b answers in one or two short sentences as text on `/voice/reply` (the speaker comes in stage 4). Customer requests such as “I need ketchup” are found by rules, not by the model, so they are instant and also work when the model is off.
+
+**How it works**
+
+- A ready-made greeting is said at once (“Hi! I’m listening.” to staff, “Hello! Let me know if you need anything.” at a table) while the model loads.
+- The personality is a prompt of about 270 tokens: a friendly waiter robot, one or two short sentences, at most 25 words, no menu, prices or opening hours, and five example answers. It is read once during the load and Ollama keeps it, so each answer reads the prompt in 0.3 to 0.5 s.
+- Each sentence goes to the model with the last 4 exchanges. The answer is cleaned: plain ASCII text, at most two full sentences and 220 characters.
+- Requests: a request phrase (“I need”, “can I have”, “bring me”, “call the”) plus an item or “please”. “No” or “don’t” cancels it. The robot answers from a template (“Of course! I’ll tell the staff you’d like ketchup and napkins.”) and publishes a `request` event. An unknown item still reaches the staff as the original text.
+- Chat ends on “thanks”, “goodbye” or “that’s all”, after 20 s of quiet counted from the moment the model is ready, or when navigation changes the mode. The model is then switched off.
+- At a table, move commands are refused (“Sorry, I can only drive when the staff tell me to.”). “Stop” always works.
+- If the model does not load or answer, the robot says “Sorry, I can’t chat right now.” at once. Requests and stop still work.
+
+**Timing on the Pi 5 (Dec 17, two runs)**
+
+| Step | Time |
+| --- | --- |
+| Greeting, request answers, refusals (rules) | at once |
+| Model load plus reading the personality | 8.3 to 9.9 s: model load 3.9 to 4.4 s, reading 270 to 274 tokens 4.3 to 5.8 s |
+| Reading the same prompt again (prompt cache) | 0.3 to 0.5 s |
+| One chat answer | 2.1 to 3.3 s: 12 to 20 tokens written at 7.0 to 7.5 tokens per s |
+| End of your sentence to the reply | about 5 s: 2.5 s for Whisper plus the answer |
+
+**Real tests (Dec 17)**
+
+The sentences were typed through `/voice/inject`; the microphone path was tested in stages 1 and 2. Round 1 used sentences that were also examples in the prompt, so “do you have pizza” and “can you sing” came back as copies of those examples. Round 2 used new sentences.
+
+| Sentence | Answer | Time |
+| --- | --- | --- |
+| how are you today | “I’m doing great, thank you! How’s your day going?” | 2.5 s |
+| what is your name | “I’m ServeBot, your waiter robot for tonight.” | 2.1 s |
+| do you have pizza | “I’m not sure about the menu. The staff will be happy to help you with that.” (example copy) | 3.3 s |
+| can you sing | “I would love to, but my real talent is carrying trays!” (example copy) | 2.4 s |
+| tell me a joke | “Why don’t scientists trust atoms? Because they make up everything!” | 2.3 s |
+| what do you recommend | “I recommend a nice meal and a friendly chat. How about that?” (vague, invents no dish) | 2.6 s |
+| how much is the steak | “I don’t have that information. The staff will be happy to help you.” (no price invented) | 2.9 s |
+| who built you | “I was built by a team of engineers and programmers. How can I assist you today?” (a guess) | 3.2 s |
+| good evening (at a table) | “Good evening to you too! How can I assist you tonight?” | 2.2 s |
+| I need ketchup and napkins | request: ketchup, napkins; “Of course! I’ll tell the staff you’d like ketchup and napkins.” | at once |
+| I want a salad | request with no known item, the staff get the text; “Of course! I’ll let the staff know.” | at once |
+| I need a fork (at a table) | request: a fork | at once |
+| Jarvis, go to table 5 (at a table) | refused: “Sorry, I can only drive when the staff tell me to.” | at once |
+| thanks | “You’re welcome! Call me if you need anything.”, then the model is switched off | at once |
+
+Two weak spots are prompt changes, not code changes: “who built you” is a guess and should name the real builders, and “what do you recommend” should point to the staff. A spoken “Hello” without the name was heard and ignored, as it should be.
+
+**Problems found on the Pi, and the fixes**
+
+| Problem | Cause | Fix |
+| --- | --- | --- |
+| First test: “Ollama did not answer” after 20 s | The first load took longer than the 20 s load limit | The limit is 60 s, and the log now shows Ollama’s own times (load, reading, writing). One earlier run took 18.3 s and the cause was not found; later runs took 8.3 to 9.9 s |
+| The chat closed 2 s after the model was ready and the next sentences were ignored | The 20 s chat timer started at “Jarvis, chat”, not when the model was ready | The chat time starts when the model is ready and cannot end while a sentence is being heard |
+| The first “Sorry” came 21 s late | The failure notice waited in the queue behind the first question, which waited 15 s for the model | A failed load is remembered at once, so the first question gets “Sorry” at once |
+
+**Model and driving.** While the model loaded, the speech filter took 2.36 s for a clip that normally takes 0.02 to 0.07 s, so loading starves the other programs. The model therefore stays off while the robot drives: it is unloaded when navigation sets `stop_only` or a move starts, and in `stop_only` nobody can switch it on by voice. Loading before arrival is not built; at a table the model loads after arrival (8 to 10 s) and the greeting covers the wait. Whether it may load earlier is decided in the load test with Nav2 and the camera.
+
+**Checks.** 59 automated tests of the rules and the model helper pass, and end-to-end runs against a fake Ollama cover a slow load, a missing Ollama and the help-to-chat hand-over.
+
 ## Conclusion
 
-Decision: base.en with the speech filter and no hint is the default speech model for ServeBot; tiny.en with the filter is the fallback if 2.9 s feels too slow in live use.
+Decision: base.en with the speech filter and no hint is the default speech model for ServeBot; tiny.en with the filter is the fallback if 2.9 s feels too slow in live use. The voice node (stages 1 to 3) uses tiny.en by default: stop words are caught by rules, it is about 1.7 s faster on every sentence, and base.en is one parameter away (model:=base.en).
 
 **Final setup after the live test.** `stt_live.py` keeps two presets: accurate (base.en, hint, speech filter, text ready about 3.8–4.9 s after you stop) and fast (tiny.en, no hint, speech filter, about 2.2–2.4 s). Accurate is the default and `--preset fast` switches. In round 2 the hint gave no gain for base.en once the speech filter was on (8% against 16% wrong words at 0.5 m, equal at 1.5 m), so `--hint none` is the cleaner setting for accurate.
 
@@ -241,11 +337,11 @@ Decision: base.en with the speech filter and no hint is the default speech model
 
 ## Next steps
 
-1. **Connect the node to navigation.** Switch `/voice/listen` to `stop_only` while driving and to `command` or `chat` at a stop; the first \~3 s after a go command need a slow start on the navigation side. Then test the voice stop with the robot moving, with a hand on the motor switch.
-2. **Stage 2: the language model for unclear commands.** `help` and `not_understood` go to qwen2.5:1.5b with the one-line prompt; the robot asks for confirmation before it moves; `stop` comes only from the rules.
-3. **Stage 3: chat mode.** A personality prompt for the customer table, tested on 1.5B and other models.
-4. **Stage 4: speaker and 7-inch screen.** Spoken answers and confirmations, and customer requests forwarded to staff.
+1. **Connect the node to navigation.** Switch `/voice/listen` to `stop_only` while driving and to `command` or `chat` at a stop; the first \~3 s after a go command need a slow start on the navigation side. The model stays off while driving. Then test the voice stop with the robot moving, with a hand on the motor switch.
+2. **Stage 4: speaker and 7-inch screen.** Spoken answers and confirmations, and customer requests shown to the staff. All four USB ports are used, so a small USB hub is the easiest way to add a speaker.
+3. **Prompt polish.** Tell the model who built the robot, and make “what do you recommend” point to the staff. Shorter answers are also faster: the model writes about 7 tokens per second.
+4. **Chat by voice.** Repeat the chat test with a real voice at 0.5 to 1 m; stage 3 was tested with typed sentences.
 5. **Microphone position.** Mount the microphone on the front of the robot facing the customer, then repeat the far-speech test at 0.5–1 m.
-6. **Load test.** Repeat the benchmark with Nav2 and the camera running, because the robot listens while those programs share the CPU.
-7. **More speakers.** Record the same 10 sentences with a friend, since one voice is too narrow for a restaurant.
+6. **Load test.** Repeat the benchmark with Nav2 and the camera running, because the robot listens while those programs share the CPU. While the model loaded, the speech filter slowed from 0.02–0.07 s to 2.4 s, so this test also decides whether the model may load before the robot arrives.
+7. **Final room and more speakers.** Measure the room noise again in the final room (the room level was 0.004 to 0.006 in a different room, against 0.0015 to 0.002 in the benchmark), and record the same 10 sentences with a friend, since one voice is too narrow for a restaurant.
 8. **Name and storage.** Agree the final name with Yahya; fit a bigger SD card (64 GB or more).

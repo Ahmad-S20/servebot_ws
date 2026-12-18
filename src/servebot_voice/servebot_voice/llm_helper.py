@@ -151,7 +151,7 @@ def clean_reply(text, max_chars=220):
 
 class LlmHelper:
     def __init__(self, model='qwen2.5:1.5b', url='http://127.0.0.1:11434', timeout=8.0,
-                 load_timeout=60.0, post=http_post, name='ServeBot', chat_timeout=15.0):
+                 load_timeout=90.0, post=http_post, name='ServeBot', chat_timeout=15.0):
         self.model = model
         self.name = name                  # the robot's name in the chat
         self.chat_timeout = chat_timeout  # seconds one chat answer may take
@@ -209,6 +209,20 @@ class LlmHelper:
         True if Ollama answered."""
         body = {'model': self.model, 'system': SHORT_PROMPT, 'prompt': 'good evening',
                 'stream': False, 'keep_alive': '5m', 'options': dict(OPTIONS)}
+        try:
+            self.last_stats = stats_text(self.post(self.url, '/api/generate', body, self.load_timeout))
+            return True
+        except Exception:
+            return False
+
+    def warm_up(self):
+        """Load the model once and free it again, so its file is in RAM (the page cache).
+
+        A model that is read from a cold SD card takes about 46 s to load; with the file in RAM
+        it takes about 4 s. Same context size as every other request (no second load later).
+        True if Ollama answered."""
+        body = {'model': self.model, 'prompt': 'hi', 'stream': False, 'keep_alive': 0,
+                'options': dict(OPTIONS, num_predict=1)}
         try:
             self.last_stats = stats_text(self.post(self.url, '/api/generate', body, self.load_timeout))
             return True

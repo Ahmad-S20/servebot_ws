@@ -88,7 +88,7 @@ CHAT_TIMEOUT = 20.0               # seconds of silence that end chat mode
 HELP_TIMEOUT = 30.0               # safety: the model goes off after this many quiet seconds
                                   # (counted from "model ready", restarts after each answer)
 CLOSE_PHRASES = ['close', 'dismiss', 'never mind', 'nevermind', 'forget it']   # "Jarvis, close"
-LOAD_ALLOWANCE = 60.0             # seconds the model may need to load before the help or chat time starts
+LOAD_ALLOWANCE = 90.0             # seconds the model may need to load (cold SD card: 46-50 s) before the help or chat time starts
 CONFIRM_TIMEOUT = 10.0            # seconds to say "yes" when confirm is on
 # ------------------------------------------------------------------------
 

@@ -47,6 +47,10 @@ Run (the voice environment has faster-whisper, ROS is sourced first):
     source /opt/ros/jazzy/setup.bash
     source ~/voice_env/bin/activate
     cd ~/servebot_ws/src/servebot_voice && python3 -m servebot_voice.voice_node
+
+Warm-up: when the node starts it loads the model once in the background and frees it again, so the
+model file is in RAM. Without it the first chat after a restart waits about 46 s (a cold SD card).
+Turn it off with  --ros-args -p warm_up:=false
 """
 import collections
 import json
@@ -114,6 +118,8 @@ class VoiceNode(Node):
         self.declare_parameter('robot_name', 'ServeBot') # the name the robot uses in the chat
         self.declare_parameter('chat_llm_timeout', 15.0) # seconds the model may take for a chat answer
         self.declare_parameter('channel', 0)             # microphone channel: 0 = left, 1 = right
+        self.declare_parameter('warm_up', True)          # at start: load the model once, so its file
+                                                         # is in RAM (a cold SD card needs 46 s)
         p = lambda n: self.get_parameter(n).value        # noqa: E731
         self.p = p
 
@@ -161,6 +167,8 @@ class VoiceNode(Node):
         self.get_logger().info('Whisper ready in %.1f s. Mode: %s' % (time.time() - t,
                                                                       self.logic.mode))
         threading.Thread(target=self.audio_loop, daemon=True).start()
+        if p('warm_up'):
+            self.llm_ops.put(('warm',))                  # in the background, in the model's own thread
 
     # ------------------------------------------------------------ publishing
     def say(self, pub, text):
@@ -213,6 +221,8 @@ class VoiceNode(Node):
             try:
                 if job[0] == 'load':
                     self.do_load(job[1])
+                elif job[0] == 'warm':
+                    self.do_warm()
                 else:
                     self.do_unload()
             except Exception as e:                       # never let this thread die
@@ -242,6 +252,22 @@ class VoiceNode(Node):
             self.load_failed = not ok
             with self.lock:
                 self.logic.chat_model_ready()
+
+    def do_warm(self):
+        """At start: read the model file into RAM, then free the model. Not while driving."""
+        with self.lock:
+            if self.logic.mode == 'stop_only':
+                self.get_logger().info('Model warm-up skipped: the robot is driving.')
+                return
+        t = time.time()
+        self.get_logger().info('Model warm-up: reading the model file into RAM '
+                               '(up to 50 s on a cold SD card) ...')
+        if self.llm.warm_up():
+            self.get_logger().info('Model warm-up done in %.1f s. The next chat starts fast.%s' % (
+                time.time() - t, (' [Ollama: %s]' % self.llm.last_stats) if self.llm.last_stats else ''))
+        else:
+            self.get_logger().warn('Model warm-up: Ollama did not answer. Is it running? '
+                                   'sudo systemctl start ollama')
 
     def do_unload(self):
         if self.p('keep_loaded'):
@@ -288,7 +314,7 @@ class VoiceNode(Node):
                     if failed:
                         self.reply(SORRY, 'rules', who)
                         continue
-                    self.llm_ready.wait(60.0)            # the model may still be loading
+                    self.llm_ready.wait(95.0)            # the model may still be loading
                     if self.load_failed:                 # it did not load: say sorry at once
                         failed = True
                         self.reply(SORRY, 'rules', who)

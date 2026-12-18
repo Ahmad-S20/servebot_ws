@@ -169,9 +169,9 @@ def test_preload_chat_keeps_ollama_timing():
         return {'message': {'content': 'x'}, 'load_duration': 2_000_000_000,
                 'prompt_eval_count': 100, 'prompt_eval_duration': 3_000_000_000}
     h = LlmHelper(post=post)
-    assert h.load_timeout == 60.0
+    assert h.load_timeout == 90.0
     assert h.preload_chat('customer') is True
-    assert seen['timeout'] == 60.0
+    assert seen['timeout'] == 90.0
     assert h.last_stats == 'model load 2.0 s, read 100 tokens in 3.0 s'
 
 
@@ -189,3 +189,25 @@ def test_the_personality_knows_who_built_it_and_does_not_recommend():
     assert 'built by Ahmed and Yahya' in text
     assert 'what to recommend' in text and 'Never make up facts' in text
     assert 'You do not choose dishes' in text
+
+
+def test_warm_up_loads_once_and_frees_the_model_with_the_same_context():
+    seen = []
+
+    def post(url, path, body, timeout):
+        seen.append((path, body, timeout))
+        return {'response': 'h', 'load_duration': 44_000_000_000, 'eval_count': 1,
+                'eval_duration': 100_000_000}
+    h = LlmHelper(post=post)
+    assert h.warm_up() is True
+    path, body, timeout = seen[0]
+    assert path == '/api/generate' and body['keep_alive'] == 0           # freed again at once
+    assert body['options']['num_ctx'] == OPTIONS['num_ctx']              # no second load later
+    assert body['options']['num_predict'] == 1 and timeout == 90.0
+    assert 'model load 44.0 s' in h.last_stats
+
+
+def test_warm_up_never_raises():
+    def boom(*a):
+        raise OSError('refused')
+    assert LlmHelper(post=boom).warm_up() is False

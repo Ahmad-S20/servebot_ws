@@ -322,9 +322,9 @@ def test_loading_cannot_last_forever():
     clock = Clock()
     v = Voice(clock=clock, help_timeout=15.0)
     v.hear('Jarvis, help me')
-    clock.t = 74
+    clock.t = 104
     assert v.tick() == []
-    clock.t = 76                                              # 60 s to load + 15 s: give up
+    clock.t = 106                                             # 90 s to load + 15 s: give up
     assert v.tick() == [{'action': 'help_off', 'reason': 'timeout'}]
 
 
@@ -468,9 +468,9 @@ def test_chat_load_cannot_last_forever():
     c = Clock()
     v = Voice(chat_timeout=20, clock=c)
     v.hear('Jarvis, chat')
-    c.t = 79
+    c.t = 109
     assert v.tick() == []
-    c.t = 81                                                   # 60 s to load + 20 s
+    c.t = 111                                                  # 90 s to load + 20 s
     assert v.tick() == [{'action': 'chat_off', 'reason': 'timeout'}]
 
 

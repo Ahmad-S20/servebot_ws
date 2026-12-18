@@ -30,12 +30,16 @@ import time
 # The robot answers to these names (not decided yet). Whisper often changes a made-up name,
 # so add the spellings it really writes. Change them with: --ros-args -p names:="['jarvis']"
 NAME_MATCH = 0.82                 # 1.0 = exactly the name; lower accepts more spellings
+# Whisper wrote 'Jarvis' as 'Dorvis' and 'Dorvus' on the Pi. Any short start + a vowel + 'rv' + i or u
+# + 's' counts (dorvis, dorvus, darvis, jervis ...), only with the name jarvis. Not 'serves',
+# 'curves', 'nervous' or 'doris'.
+JARVIS_LOOKALIKE = re.compile(r'^[a-z]{1,2}[aeiou]rv[iu]s$')
 NAMES = ['jarvis', 'servebot', 'servable']
 STOP_WORDS = ['stop', 'wait', 'halt', 'freeze', 'hold on', 'stub', 'cancel']
 HOME_WORDS = ['kitchen', 'home', 'base']
 HOME_VERBS = ['go', 'back', 'return', 'come']
 NEGATIONS = ["don't", 'dont', 'not', 'never', 'cancel', 'no', 'nope']
-CHAT_WORDS = ['chat', 'talk', 'llm', 'conversation', 'speak']
+CHAT_WORDS = ['chat', 'talk', 'llm', 'conversation', 'speak', 'chad']   # 'chad' = how Whisper writes 'chat' sometimes
 HELP_WORDS = ['help']
 COMMANDISH = ['go', 'take', 'bring', 'deliver', 'send', 'move', 'drive', 'table', 'tab',
               'tables', 'kitchen', 'home', 'return', 'come', 'number']
@@ -68,6 +72,18 @@ REQUEST_FILLER = ['a', 'an', 'the', 'some', 'more', 'another', 'one', 'please', 
                   'my', 'our', 'little']
 NOT_A_REQUEST = ['to', 'moment', 'minute', 'minutes', 'second', 'seconds', 'sec', 'time', 'break',
                  'think']                  # "I need a moment", "I want to know ..."
+# stage 3c: two questions the robot answers by rules, so the answer is always true and instant.
+BUILT_BY = 'I was built by Ahmed and Yahya as a graduation project.'
+BUILDER_VERBS = ['built', 'made', 'created', 'designed', 'programmed', 'developed', 'invented',
+                 'build', 'make', 'create', 'design', 'program', 'develop']
+BUILDER_NOUNS = ['creator', 'creators', 'maker', 'makers', 'builder', 'builders', 'developer',
+                 'developers', 'designer', 'designers', 'programmer', 'programmers', 'inventor']
+RECOMMEND_WORDS = ['recommend', 'recommends', 'recommended', 'recommendation', 'recommendations',
+                   'suggest', 'suggests', 'suggestion', 'suggestions']
+RECOMMEND_PHRASES = ["what's good", 'what is good', "what's popular", 'what is popular',
+                     'most popular', 'best dish', 'best thing', 'chef special', "today's special",
+                     'special of the day']
+RECOMMEND_REPLY = "I'm not sure about the menu. The staff can help you, and I'll let them know."
 CHAT_TIMEOUT = 20.0               # seconds of silence that end chat mode
 HELP_TIMEOUT = 30.0               # safety: the model goes off after this many quiet seconds
                                   # (counted from "model ready", restarts after each answer)
@@ -111,6 +127,26 @@ def find_request(tokens):
     if items and (asked or 'please' in tokens):
         return {'items': items}
     return {'items': []} if asked else None
+
+
+def asks_who_built_it(tokens):
+    """"Who built you?", "who made this robot", "who is your creator". ("who made this" alone can
+    be about the food, so it needs "you" or "robot".)"""
+    if any(w in NEGATIONS for w in tokens):
+        return False
+    if 'who' in tokens and any(v in tokens for v in BUILDER_VERBS) \
+            and ('you' in tokens or 'robot' in tokens):
+        return True
+    return 'your' in tokens and any(n in tokens for n in BUILDER_NOUNS)
+
+
+def asks_for_a_recommendation(tokens):
+    """"What do you recommend?", "any suggestions", "what's popular here". The robot does not know
+    the menu, so the staff answer this."""
+    if any(w in NEGATIONS for w in tokens):
+        return False
+    return any(w in RECOMMEND_WORDS for w in tokens) \
+        or any(has_phrase(tokens, p) for p in RECOMMEND_PHRASES)
 
 
 # What the robot says without asking the language model (instant, and always the same)
@@ -161,8 +197,11 @@ def has_home(tokens):
 
 def find_name(tokens, names=NAMES):
     """Return the words after the name (or before it, if nothing comes after), or None."""
+    lookalike = 'jarvis' in [n.lower() for n in names]
+
     def close(s):
-        return any(difflib.SequenceMatcher(None, s, n).ratio() >= NAME_MATCH for n in names)
+        return (lookalike and bool(JARVIS_LOOKALIKE.match(s))) or \
+            any(difflib.SequenceMatcher(None, s, n).ratio() >= NAME_MATCH for n in names)
     for n in (1, 2):                                  # one word first, then "serve bot" as two
         for i in range(len(tokens) - n + 1):
             if close(''.join(tokens[i:i + n])):
@@ -349,7 +388,14 @@ class Voice:
     @staticmethod
     def _chat_events(text):
         """A chat sentence. A request also goes out as its own event, for the staff."""
-        req = find_request(words(text))
+        tokens = words(text)
+        if asks_who_built_it(tokens):                  # a fixed true answer, no model
+            return [{'action': 'chat_text', 'text': text, 'reply': BUILT_BY}]
+        if asks_for_a_recommendation(tokens):          # the staff recommend, not the robot
+            return [{'action': 'request', 'items': ['a recommendation'], 'text': text,
+                     'reply': RECOMMEND_REPLY},
+                    {'action': 'chat_text', 'text': text, 'request': True}]
+        req = find_request(tokens)
         if req:
             return [{'action': 'request', 'items': req['items'], 'text': text},
                     {'action': 'chat_text', 'text': text, 'request': True}]

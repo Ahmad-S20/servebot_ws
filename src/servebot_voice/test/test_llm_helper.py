@@ -182,3 +182,10 @@ def test_failed_load_returns_false():
         raise OSError('refused')
     h = LlmHelper(post=post)
     assert h.preload_chat('staff') is False and h.preload() is False
+
+
+def test_the_personality_knows_who_built_it_and_does_not_recommend():
+    text = persona('Jarvis', 'customer')
+    assert 'built by Ahmed and Yahya' in text
+    assert 'what to recommend' in text and 'Never make up facts' in text
+    assert 'You do not choose dishes' in text

@@ -1,4 +1,5 @@
-from servebot_voice.voice_logic import Voice, find_name, find_request, words
+from servebot_voice.voice_logic import (BUILT_BY, RECOMMEND_REPLY, Voice, asks_for_a_recommendation,
+                                        asks_who_built_it, find_name, find_request, words)
 
 
 class Clock:
@@ -507,3 +508,94 @@ def test_leaving_chat_clears_the_loading_flag():
     v.hear('Jarvis, chat')
     v.chat_model_ready()
     assert not v.chat_loading
+
+
+# ---- stage 3c: "who built you" and "what do you recommend" are answered by rules
+def test_who_built_you_is_found_by_rules():
+    for text in ['who built you', 'Who made you?', 'who created you', 'who designed this robot',
+                 'who programmed you', 'who is your creator', 'who are your makers',
+                 'who built this robot', 'hey who made you guys', 'who has built you']:
+        assert asks_who_built_it(words(text)), text
+
+
+def test_not_a_who_built_you_question():
+    for text in ['who made this pizza', 'who made this', 'who is your waiter', 'what is your name',
+                 'who is the manager', 'how are you', "I don't know who made you", 'where are you from']:
+        assert not asks_who_built_it(words(text)), text
+
+
+def test_recommendation_questions_are_found_by_rules():
+    for text in ['what do you recommend', 'what would you recommend tonight',
+                 'can you recommend something', 'any recommendations', 'what do you suggest',
+                 "what's good here", 'what is popular here', 'what is the most popular dish',
+                 "what's the best dish", "what's today's special"]:
+        assert asks_for_a_recommendation(words(text)), text
+
+
+def test_not_a_recommendation_question():
+    for text in ['how are you', 'do you have pizza', 'I need ketchup', 'tell me a joke',
+                 "I don't need a recommendation", 'that is a good song', 'what is your name']:
+        assert not asks_for_a_recommendation(words(text)), text
+
+
+def test_who_built_you_event_has_a_fixed_reply_and_no_request():
+    v = Voice()
+    v.set_mode('chat')
+    ev = v.hear('who built you')
+    assert ev == [{'action': 'chat_text', 'text': 'who built you', 'reply': BUILT_BY}]
+    assert BUILT_BY == 'I was built by Ahmed and Yahya as a graduation project.'
+    # with the name, from the staff area: chat starts, the answer is the same
+    v = Voice()
+    ev = v.hear('Jarvis, who made you')
+    assert acts(ev) == ['chat_on', 'chat_text'] and ev[1]['reply'] == BUILT_BY
+
+
+def test_recommendation_goes_to_the_staff_as_a_request():
+    v = Voice()
+    v.set_mode('chat')
+    ev = v.hear('what do you recommend')
+    assert ev == [{'action': 'request', 'items': ['a recommendation'],
+                   'text': 'what do you recommend', 'reply': RECOMMEND_REPLY},
+                  {'action': 'chat_text', 'text': 'what do you recommend', 'request': True}]
+    assert RECOMMEND_REPLY == "I'm not sure about the menu. The staff can help you, and I'll let them know."
+
+
+def test_stop_still_wins_over_the_new_questions():
+    v = Voice()
+    v.set_mode('chat')
+    assert acts(v.hear('stop, who built you')) == ['stop']
+    assert acts(v.hear('stop, what do you recommend')) == ['stop']
+
+
+def test_a_normal_request_is_not_changed():
+    v = Voice()
+    v.set_mode('chat')
+    ev = v.hear('I need ketchup')
+    assert ev[0] == {'action': 'request', 'items': ['ketchup'], 'text': 'I need ketchup'}
+
+
+# ---- stage 3d: spellings Whisper really wrote on the Pi (Dec 18)
+def test_chad_is_chat_and_not_a_sentence():
+    v = Voice()
+    assert v.hear('Jarvis Chad') == [{'action': 'chat_on'}]
+    assert Voice().hear('Jarvis, chat') == [{'action': 'chat_on'}]
+
+
+def test_jarvis_lookalikes_from_whisper_are_the_name():
+    for w in ['dorvis', 'dorvus', 'darvis', 'jarvus', 'jervis', 'garvis', 'harvis']:
+        assert find_name(words('%s, go to table five' % w)) == ['go', 'to', 'table', 'five'], w
+    assert find_name(words('Dorvus Chad')) == ['chad']
+
+
+def test_other_words_are_not_the_name():
+    for w in ['doris', 'serves', 'curves', 'carves', 'nervous', 'nerves', 'service', 'harvest',
+              'travis', 'dorothy']:
+        assert find_name(words('%s, go to table five' % w)) is None, w
+    assert find_name(words('Dorvis go home'), names=['servebot']) is None   # only with the name jarvis
+
+
+def test_dorvus_chad_starts_the_chat():
+    v = Voice()
+    assert v.hear('Dorvus Chad.') == [{'action': 'chat_on'}]
+    v = Voice()
+    assert v.hear('Dorvis, go to table five')[0]['action'] == 'go_to_table'

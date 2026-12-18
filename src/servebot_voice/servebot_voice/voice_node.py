@@ -18,6 +18,8 @@ Publishes (std_msgs/String):
                        {"action": "chat_off", "reason": "phrase|timeout|mode_changed"}
                        {"action": "request", "items": ["ketchup"], "text": "I need ketchup"}
                                                        a customer asks for something: tell the staff
+                                                       ("what do you recommend" is a request for
+                                                       "a recommendation": the staff answer it)
     /voice/reply     what the robot says in chat, as JSON (text only for now; stage 4 says it
                      out loud):  {"text": "...", "source": "llm|rules", "to": "customer|staff"}
     /voice/mode      off | stop_only | command | chat   (the current mode, latched)
@@ -268,7 +270,13 @@ class VoiceNode(Node):
                     elif ev.get('say') == 'bye':
                         self.reply(FAREWELL, 'rules', who)
                 elif action == 'request':                # answered by rules: instant, no model
-                    self.reply(request_reply(ev['items']), 'rules', who)
+                    self.reply(ev.get('reply') or request_reply(ev['items']), 'rules', who)
+                elif action == 'chat_text' and ev.get('reply'):
+                    with self.lock:                      # a fixed answer by rules ("who built you")
+                        chatting = self.logic.mode == 'chat'
+                    if chatting:
+                        self.reply(ev['reply'], 'rules', who)
+                        history = (history + [(ev['text'], ev['reply'])])[-4:]
                 elif action == 'chat_text' and not ev.get('request'):
                     if ev.get('note') == 'move_not_allowed':
                         self.reply(NOT_ALLOWED, 'rules', who)
